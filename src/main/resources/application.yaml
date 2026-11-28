@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: ai-research
+  datasource:
+    url: jdbc:postgresql://localhost:5442/ai_research
+    username: vikas
+    password: Vi12shla@
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+server:
+  port: 5000                    
