@@ -20,9 +20,7 @@ public class User extends AuditableEntity {
     private String fullName;
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
-
     private UserRole role = UserRole.USER;
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private UserStatus status = UserStatus.ACTIVE;
@@ -35,9 +33,7 @@ public class User extends AuditableEntity {
         User user = new User();
         user.setEmail(email);
         user.setPasswordHash(passwordHash);
-
         user.setFullName(fullName);
         return user;
     }
-
 }
