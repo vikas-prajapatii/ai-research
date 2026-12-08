@@ -20,7 +20,8 @@ public class AuthController {
     public ResponseEntity<ApiResponse<AuthResponse>> register(
             @Valid @RequestBody RegisterRequest request
             ){
-        return ResponseEntity.ok(ApiResponse.ok(authService.register(request)));
+        AuthResponse authResponse = authService.register(request);
+        return ResponseEntity.ok(ApiResponse.ok(authResponse));
     }
-    
+
 }
