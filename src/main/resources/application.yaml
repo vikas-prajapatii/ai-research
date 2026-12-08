@@ -14,4 +14,11 @@ spring:
         jdbc:
           time_zone: UTC
 server:
-  port: 5000                    
+  port: 5000
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:dGhpcy1pcy1hLXZlcnktc2VjdXJlLWRldmVsb3BtZW50LWp3dC1zZWNyZXQta2V5LTI1Ni1iaXRz}
+    access-ttl: 15m
+  cors:
+    allowed-origins: http://localhost:5173
