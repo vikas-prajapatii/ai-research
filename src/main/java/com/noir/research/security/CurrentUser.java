@@ -10,7 +10,5 @@ import java.lang.annotation.Target;
 
 @Target(ElementType.PARAMETER)
 @Retention(RetentionPolicy.RUNTIME)
-@Documented
-@AuthenticationPrincipal(expression = "userId()")
 public @interface CurrentUser {
 }
