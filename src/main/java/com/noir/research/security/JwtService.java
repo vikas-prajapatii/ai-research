@@ -41,13 +41,6 @@ public class JwtService {
                 .signWith(key())
                 .compact();
     }
-
-    /**
-     * Returns the principal for a syntactically and cryptographically
-     * valid, unexpired token — or empty for anything else. Callers should
-     * not need to distinguish "expired" from "malformed" from "wrong
-     * signature": all three mean "not authenticated".
-     */
     public java.util.Optional<AuthPrincipal> parse(String token) {
         try {
             Claims claims = Jwts.parser()
