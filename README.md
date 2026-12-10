@@ -376,6 +376,85 @@ Runs on port **`5000`** with local defaults for `JWT_SECRET`, `app.jwt.access-tt
 
 ---
 
+## 🧪 Practical API Examples & Configuration
+
+### Quick `curl` Walkthrough
+
+1. **Register a User** (`POST /api/v1/auth/register`):
+```bash
+curl -X POST http://localhost:5000/api/v1/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "alice@example.com",
+    "password": "StrongPass1!",
+    "fullName": "Alice Researcher"
+  }'
+```
+
+2. **Login & Extract Token** (`POST /api/v1/auth/login`):
+```bash
+curl -X POST http://localhost:5000/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "alice@example.com",
+    "password": "StrongPass1!"
+  }'
+```
+
+3. **Fetch Authenticated Profile** (`GET /api/v1/users/me`):
+```bash
+curl http://localhost:5000/api/v1/users/me \
+  -H "Authorization: Bearer <ACCESS_TOKEN>"
+```
+
+4. **Create a Workspace** (`POST /api/v1/workspaces`):
+```bash
+curl -X POST http://localhost:5000/api/v1/workspaces \
+  -H "Authorization: Bearer <ACCESS_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "LLM Research Notes",
+    "description": "Papers and vector embeddings for RAG",
+    "color": "#166A76"
+  }'
+```
+
+5. **Standardized Error Response Envelope (`ApiResponse`)**:
+```json
+{
+  "success": false,
+  "error": {
+    "code": "ALREADY_EXISTS",
+    "message": "A workspace with this name already exists"
+  },
+  "traceId": "8f2a9c40-6e31-4c2b-9d11-2c1e6e7a1f02",
+  "timeStamp": "2026-12-10T13:10:00Z"
+}
+```
+
+### Configuration Reference (`application.yaml`)
+
+| Property | Default / Value | Purpose |
+|---|---|---|
+| `server.port` | `5000` | HTTP server port |
+| `spring.datasource.url` | `jdbc:postgresql://localhost:5442/ai_research` | Docker PostgreSQL + pgvector JDBC URL |
+| `spring.jpa.hibernate.ddl-auto` | `update` | Automatic schema synchronization |
+| `spring.jpa.open-in-view` | `false` | Disables OSIV to prevent connection pool holding |
+| `spring.jpa.properties.hibernate.jdbc.time_zone` | `UTC` | Enforces UTC timestamps at JDBC layer |
+| `app.jwt.secret` | `${JWT_SECRET:...}` | Base64-encoded HMAC secret for JJWT signing |
+| `app.jwt.access-ttl` | `15m` | Access token expiration duration |
+| `app.cors.allowed-origins` | `http://localhost:5173` | Allowed frontend origins for `/api/**` |
+
+### Inspecting PostgreSQL & `pgvector` in Docker
+```bash
+docker exec -it ai-research-postgres-1 psql -U vikas -d ai_research
+# Inside psql:
+\dt          # List tables (users, workspaces)
+\dx          # Verify installed extensions (vector)
+```
+
+---
+
 ## 🗺️ Roadmap
 
 - [x] Domain hierarchy (`BaseEntity`, `AuditableEntity`, `SoftDeletable`) & `GlobalExceptionHandler`.
