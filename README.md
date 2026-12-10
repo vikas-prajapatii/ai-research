@@ -1,89 +1,250 @@
 # AI Research Platform
 
 [![Java](https://img.shields.io/badge/Java-21-orange.svg)](https://www.oracle.com/java/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.x-brightgreen.svg)](https://spring.io/projects/spring-boot)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.2-brightgreen.svg)](https://spring.io/projects/spring-boot)
 [![Spring Security](https://img.shields.io/badge/Spring%20Security-JWT%20%2B%20Bucket4j-green.svg)](https://spring.io/projects/spring-security)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-blue.svg)](https://github.com/pgvector/pgvector)
 [![Docker](https://img.shields.io/badge/Docker-Enabled-blue.svg)](https://www.docker.com/)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-An intelligent backend platform and Retrieval-Augmented Generation (RAG) engine built with **Java 21**, **Spring Boot**, **Spring Security (JWT + Rate Limiting)**, and **PostgreSQL with pgvector**. Designed to support deep document analysis, semantic search, vector embeddings, and contextual AI chat interactions.
+An enterprise-grade backend platform and Retrieval-Augmented Generation (RAG) engine built with **Java 21**, **Spring Boot 4.1.2**, **Spring Security (Stateless JWT + Bucket4j Rate Limiting)**, and **PostgreSQL 16 with pgvector**. Supports user authentication, isolated multi-workspace management with soft deletes and usage counters, and a modular AI/RAG pipeline.
 
 ---
 
-## 📌 Architecture Overview
+## 📌 High-Level Architecture
 
 ```mermaid
+%%{init: {'theme': 'base', 'themeVariables': { 'background': '#ffffff', 'primaryColor': '#ffffff', 'primaryBorderColor': '#1e293b', 'primaryTextColor': '#0f172a', 'lineColor': '#334155', 'secondaryColor': '#f8fafc', 'tertiaryColor': '#ffffff', 'clusterBkg': '#f8fafc', 'clusterBorder': '#94a3b8' }}}%%
 flowchart TD
-    Client["Client / Frontend"] --> Security["Security & Rate Limit Chain\n- RateLimitFilter (Bucket4j)\n- JwtAuthFilter (JJWT)\n- CORS & JSON Error Handlers"]
-    Security --> API["Spring Boot REST API (Port 5000)"]
+    Client["Client / Frontend (localhost:5173)"] --> Security["Security Filter Chain\n1. RateLimitFilter (Bucket4j)\n2. JwtAuthFilter (JJWT 0.12.6)\n3. CORS & Stateless Session"]
+    Security --> Resolver["CurrentUserArgumentResolver\n(@CurrentUser UUID / AuthPrincipal)"]
+    Resolver --> Controllers["REST Controllers (Port 5000)"]
 
     subgraph Core Modules
-        UserModule["User & Auth Module\n- POST /api/v1/auth/register\n- CommonPassword & BCrypt\n- User Entity, Roles & Statuses"]
-        CommonModule["Common Domain & API Layer\n- BaseEntity / AuditableEntity / SoftDeletable\n- ApiResponse / ApiError / ApiException / ErrorCode"]
+        AuthMod["Auth & User Module\n- /api/v1/auth/**\n- /api/v1/users/me"]
+        WorkspaceMod["Workspace Module\n- /api/v1/workspaces/**\n- Soft Delete & Counters"]
+        CommonMod["Common & Error Layer\n- ApiResponse / GlobalExceptionHandler\n- BaseEntity / AuditableEntity / SoftDeletable"]
     end
 
-    subgraph AI Pipeline (In-Progress)
-        Chunking["Document Chunking\n(/ai/chunk)"]
-        Embedding["Vector Embeddings\n(/ai/embedding)"]
-        Retrieval["Vector Search & RAG\n(/ai/retrive)"]
-        Context["Context Builder\n(/ai/context)"]
-        Chat["LLM Chat Interaction\n(/ai/chat)"]
+    subgraph AI Pipeline [Planned AI / RAG Packages]
+        Chunking["chunk/"]
+        Embedding["embedding/"]
+        Retrieval["retrive/"]
+        Context["context/"]
+        Chat["chat/"]
     end
 
-    API --> UserModule
-    API --> AI Pipeline
-    UserModule --> CommonModule
+    Controllers --> AuthMod
+    Controllers --> WorkspaceMod
+    Controllers --> AI Pipeline
+    AuthMod --> CommonMod
+    WorkspaceMod --> CommonMod
 
-    subgraph Storage Infrastructure
-        Postgres[("PostgreSQL 16 + pgvector\n(Port 5442:5432)")]
-    end
-
-    CommonModule --> Postgres
+    Postgres[("PostgreSQL 16 + pgvector\nHost 5442 -> Container 5432")]
+    CommonMod --> Postgres
     Retrieval --> Postgres
 ```
 
 ---
 
-## 🚀 Key Features & Implementation Status
+## 📐 Low-Level Design (LLD)
 
-### 1. Security, JWT & Rate Limiting
-- **Stateless Security Chain (`SecurityConfig`)**: Configured with stateless session management, CSRF disabled for REST APIs, `BCryptPasswordEncoder` (strength `12`), and public access for `/api/v1/auth/**`, `/actuator/health/**`, and Swagger/OpenAPI routes.
-- **JWT Authentication (`JwtService`, `JwtAuthFilter`, `AuthPrincipal`, `JwtProperties`)**:
-  - Uses JJWT (`0.12.6`) with HMAC-SHA signing configured via `app.jwt.secret` and `app.jwt.access-ttl`.
-  - Parses `Authorization: Bearer <token>` headers and populates Spring's `SecurityContextHolder` with `AuthPrincipal` and role authorities.
-- **API Rate Limiting (`RateLimitFilter`)**:
-  - Built with **Bucket4j** token buckets keyed by authenticated user ID (when JWT is present) or client IP (`X-Forwarded-For` / `remoteAddr`).
-  - Route-specific quotas: login (`5/min`), register (`3/hr`), document upload (`20/hr`), and general `/api/v1/**` (`120/min`).
-- **CORS & JSON Security Handlers (`CorsConfig`, `RestAuthEntryPoint`, `RestAccessDeniedHandler`)**:
-  - Configurable allowed origins via `app.cors.allowed-origins` (`http://localhost:5173` by default).
-  - Consistent JSON `ApiResponse` error payloads for HTTP `401 Unauthorized`, `403 Forbidden`, and `429 Too Many Requests`.
+### 1. Request Lifecycle & Security Pipeline
 
-### 2. User & Registration Module
-- **Registration Endpoint (`AuthController`, `AuthService`)**:
-  - `POST /api/v1/auth/register` validates `RegisterRequest`, normalizes email, prevents duplicate registrations (`ALREADY_EXISTS`), blocks weak/common passwords via `CommonPassword`, hashes passwords with BCrypt, and persists users transactionally.
-- **Domain Entity (`User`)**: Includes unique email, password hash, full name, role (`USER`, `ADMIN`), status (`ACTIVE`, `SUSPEND`), and `emailVerified` flag.
-- **DTOs & Repository**: Java 21 Records (`RegisterRequest`, `UserResponse`, `AuthResponse`) and Spring Data JPA `UserRepository`.
+```mermaid
+%%{init: {'theme': 'base', 'themeVariables': { 'background': '#ffffff', 'actorBkg': '#ffffff', 'actorBorder': '#1e293b', 'actorTextColor': '#0f172a', 'signalColor': '#334155', 'signalTextColor': '#0f172a', 'noteBkgColor': '#f8fafc', 'noteBorderColor': '#94a3b8' }}}%%
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant RL as RateLimitFilter
+    participant JWT as JwtAuthFilter
+    participant SC as SecurityFilterChain
+    participant AR as CurrentUserArgumentResolver
+    participant CTRL as Controller / Service
+    participant EX as GlobalExceptionHandler
 
-### 3. Common Domain & API Layer
-- **Entity Hierarchy**:
-  - **`BaseEntity`**: UUID primary keys (`GenerationType.UUID`) and `@CreatedDate`.
-  - **`AuditableEntity`**: Adds `@LastModifiedDate`.
-  - **`SoftDeletable`**: Adds `deletedAt`, `isDeleted()`, and `softDelete()`.
-  - **`JpaAuditingConfig`**: Enables JPA auditing cleanly outside the main application class.
-- **Unified API Envelope & Errors**: `ApiResponse<T>`, `ApiError`, `ApiException`, and `ErrorCode` mapping domain errors (validation, auth, tokens, quotas, PDF/RAG errors) to HTTP status codes.
+    C->>RL: HTTP Request (/api/v1/...)
+    RL->>RL: Resolve bucket key (user:<id> or ip:<addr>)
+    alt Quota exceeded
+        RL-->>C: 429 RATE_LIMITED (ApiResponse JSON)
+    else Allowed
+        RL->>JWT: Forward request
+        JWT->>JWT: Extract & verify Bearer token via JwtService
+        opt Valid token
+            JWT->>JWT: Set AuthPrincipal in SecurityContextHolder
+        end
+        JWT->>SC: Authorize route
+        alt Unauthenticated on protected route
+            SC-->>C: 401 UNAUTHORIZED (RestAuthEntryPoint)
+        else Forbidden
+            SC-->>C: 403 FORBIDDEN (RestAccessDeniedHandler)
+        else Authorized
+            SC->>AR: Resolve @CurrentUser parameter
+            AR->>CTRL: Invoke controller & @Transactional service
+            alt ApiException / BadCredentials / Validation error
+                CTRL->>EX: Throw exception
+                EX-->>C: Mapped HTTP status + ApiResponse.error(traceId)
+            else Success
+                CTRL-->>C: 200 / 201 + ApiResponse.ok(data)
+            end
+        end
+    end
+```
 
-### 4. Persistence & Database Layer
-- **pgvector Vector Database**: Dockerized PostgreSQL 16 equipped with the `pgvector` extension on host port `5442` (container `5432`).
-- **Enterprise JPA Configuration**: `open-in-view: false` to prevent OSIV connection pool exhaustion and UTC timezone normalization at the JDBC level.
+- **Stateless Filter Order (`SecurityConfig`)**:
+  - CSRF disabled; `SessionCreationPolicy.STATELESS`.
+  - CORS enabled via `CorsConfig` (`app.cors.allowed-origins`, allowing `GET, POST, PATCH, DELETE, OPTIONS`).
+  - Public routes: `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `/actuator/health/**`, `/v3/api-docs/**`, `/swagger-ui/**`.
+  - Protected routes: `/api/v1/auth/change-password`, `/api/v1/users/me`, `/api/v1/workspaces/**`, and all other paths.
+  - `RateLimitFilter` and `JwtAuthFilter` execute before `UsernamePasswordAuthenticationFilter`.
+- **Rate Limiting (`RateLimitFilter` + Bucket4j)**:
+  - `POST /api/v1/auth/login`: **5 requests / 1 minute**.
+  - `POST /api/v1/auth/register`: **3 requests / 1 hour**.
+  - `POST /api/v1/workspaces/*/documents`: **20 requests / 1 hour**.
+  - General `/api/v1/**`: **120 requests / 1 minute**.
+  - Key resolution: `user:<userId>` when a valid `Bearer` JWT is supplied; otherwise `ip:<clientIp>` (`X-Forwarded-For` first hop or `remoteAddr`).
+- **JWT & Principal Resolution (`JwtService`, `JwtProperties`, `CurrentUserArgumentResolver`)**:
+  - `JwtService` signs HMAC-SHA tokens using Base64 `app.jwt.secret` and `app.jwt.access-ttl` (`15m` default) with claims `sub` (`userId`), `email`, `role`, `jti`, `iat`, `exp`.
+  - `JwtAuthFilter` parses tokens statelessly without database hits and stores `AuthPrincipal(userId, email, role)` with `ROLE_<role>`.
+  - `CurrentUserArgumentResolver` (registered in `WebMvcConfig`) injects `@CurrentUser UUID` or `@CurrentUser AuthPrincipal` into controller methods.
+  - `CustomUserImplementation` provides a `UserDetailsService` bean (checking `UserStatus.SUSPEND`) so Spring Boot skips default random password generation at startup.
 
-### 5. AI & RAG Pipeline (Planned / Skeleton)
-Modular directory structure established under `com.noir.research.ai`:
-- **`chunk/`**: Text splitting and chunking strategies.
-- **`embedding/`**: Embedding generation model integrations (OpenAI / HuggingFace / Ollama).
-- **`retrive/`**: Vector similarity retrieval (Cosine distance / L2 distance with HNSW indexes).
-- **`context/`**: Prompt augmentations and context window management.
-- **`chat/`**: Conversational LLM endpoints and streaming responses.
+---
+
+### 2. Domain Hierarchy & Database Schema
+
+```mermaid
+%%{init: {'theme': 'base', 'themeVariables': { 'background': '#ffffff', 'primaryColor': '#ffffff', 'primaryBorderColor': '#1e293b', 'primaryTextColor': '#0f172a', 'lineColor': '#334155', 'secondaryColor': '#f8fafc' }}}%%
+classDiagram
+    class BaseEntity {
+        +UUID id
+        +Instant createdAt
+    }
+    class AuditableEntity {
+        +Instant updatedAt
+    }
+    class SoftDeletable {
+        +Instant deletedAt
+        +isDeleted() boolean
+        +softDelete() void
+    }
+    class User {
+        +String email
+        +String passwordHash
+        +String fullName
+        +UserRole role
+        +UserStatus status
+        +boolean emailVerified
+        +register(email, passwordHash, fullName)$ User
+    }
+    class Workspace {
+        +UUID ownerId
+        +String name
+        +String description
+        +String color
+        +int docCount
+        +int chatCount
+        +long bytesUsed
+        +create(ownerId, name, description)$ Workspace
+    }
+
+    BaseEntity <|-- AuditableEntity
+    AuditableEntity <|-- SoftDeletable
+    AuditableEntity <|-- User
+    SoftDeletable <|-- Workspace
+```
+
+```mermaid
+%%{init: {'theme': 'base', 'themeVariables': { 'background': '#ffffff', 'primaryColor': '#ffffff', 'primaryBorderColor': '#1e293b', 'primaryTextColor': '#0f172a', 'lineColor': '#334155', 'secondaryColor': '#f8fafc' }}}%%
+erDiagram
+    USERS ||--o{ WORKSPACES : owns
+    USERS {
+        uuid id PK
+        varchar email UK "NOT NULL"
+        varchar password_hash "NOT NULL (BCrypt 12)"
+        varchar full_name "MAX 120"
+        varchar role "USER | ADMIN"
+        varchar status "ACTIVE | SUSPEND"
+        boolean email_verified "DEFAULT false"
+        timestamp created_at
+        timestamp updated_at
+    }
+    WORKSPACES {
+        uuid id PK
+        uuid owner_id FK "NOT NULL"
+        varchar name "MAX 120"
+        varchar description "MAX 500"
+        varchar color "DEFAULT #166A76"
+        int doc_count "DEFAULT 0"
+        int chat_count "DEFAULT 0"
+        bigint bytes_used "DEFAULT 0"
+        timestamp created_at
+        timestamp updated_at
+        timestamp deleted_at "Soft delete timestamp"
+    }
+```
+
+- **Entity Auditing (`JpaAuditingConfig`)**:
+  - `@EnableJpaAuditing` is isolated in `JpaAuditingConfig` rather than `AiResearchApplication` (`@ConfigurationPropertiesScan` sits on `AiResearchApplication`).
+  - All JDBC timestamps are normalized to `UTC` (`spring.jpa.properties.hibernate.jdbc.time_zone: UTC`) with `open-in-view: false`.
+
+---
+
+### 3. Module-by-Module Component Breakdown
+
+- **User & Auth (`com.noir.research.user`)**:
+  - `AuthService`:
+    - `register(RegisterRequest)`: normalizes email (`trim().toLowerCase()`), checks `existsByEmail`, rejects weak passwords via `CommonPassword.LIST` (`20` common passwords), hashes with `BCryptPasswordEncoder(12)`, saves user, and issues JWT via `issueAccessToken`.
+    - `login(LoginRequest)`: verifies email and BCrypt hash (throws `BadCredentialsException`), blocks `UserStatus.SUSPEND` (`403 FORBIDDEN`), and issues JWT.
+    - `changePassword(UUID, ChangePasswordRequest)`: verifies `currentPassword` against stored hash and persists encoded `newPassword`.
+  - `UserService` (`@Transactional(readOnly = true)`):
+    - `getById(UUID)`: fetches user or throws `404 NOT_FOUND`.
+    - `workspaceCount(UUID)`: counts active workspaces (`deletedAt IS NULL`).
+- **Workspace (`com.noir.research.workspace`)**:
+  - `WorkspaceService`:
+    - `create(ownerId, CreateWorkspaceRequest)`: enforces case-insensitive uniqueness per owner among non-deleted workspaces (`existsByOwnerAndName`), applies optional hex `color` (default `#166A76`).
+    - `listForOwner(ownerId)`: returns active workspaces ordered by `createdAt DESC`.
+    - `get(workspaceId, ownerId)`: enforces ownership + `deletedAt IS NULL` (throws `404 NOT_FOUND` otherwise).
+    - `update(workspaceId, ownerId, UpdateWorkspaceRequest)`: validates duplicate name on rename and patches `name`, `description`, `color`.
+    - `delete(workspaceId, ownerId)`: performs soft delete via `ws.softDelete()`.
+    - `adjustCounters(workspaceId, docDelta, bytesDelta)` & `adjustChatCount(workspaceId, delta)`: thread-safe transactional counter adjustments clamped at `>= 0` for upcoming `DocumentService` and `ChatService`.
+- **Common Envelope & Error Handling (`com.noir.research.common`)**:
+  - `ApiResponse<T>` (`@JsonInclude(NON_NULL)`): `{ success, data, error, traceId, timeStamp }`.
+  - `GlobalExceptionHandler` (`@RestControllerAdvice`):
+    - `ApiException` -> `ErrorCode.status()` + `ApiError`.
+    - `BadCredentialsException` -> `401 UNAUTHORIZED` (`INVALID_CREDENTIALS`).
+    - `MethodArgumentNotValidException` -> `422 UNPROCESSABLE_ENTITY` (`VALIDATION_FAILED` + offending `field`).
+    - Unhandled `Exception` -> `500 INTERNAL_SERVER_ERROR` (`INTERNAL`).
+
+---
+
+### 4. REST API Endpoints
+
+| Method | Endpoint | Auth | Rate Limit | Request DTO | Response (`ApiResponse<T>`) |
+|---|---|---|---|---|---|
+| `POST` | `/api/v1/auth/register` | Public | 3 / hr | `RegisterRequest` | `200 OK` -> `AuthResponse(accessToken, UserResponse)` |
+| `POST` | `/api/v1/auth/login` | Public | 5 / min | `LoginRequest` | `200 OK` -> `AuthResponse(accessToken, UserResponse)` |
+| `POST` | `/api/v1/auth/change-password` | Bearer JWT | 120 / min | `ChangePasswordRequest` | `200 OK` -> `Void` |
+| `GET` | `/api/v1/users/me` | Bearer JWT | 120 / min | — | `200 OK` -> `MeResponse(UserResponse, workspaceCount)` |
+| `POST` | `/api/v1/workspaces` | Bearer JWT | 120 / min | `CreateWorkspaceRequest` | `201 Created` -> `WorkspaceResponse` |
+| `GET` | `/api/v1/workspaces` | Bearer JWT | 120 / min | — | `200 OK` -> `List<WorkspaceResponse>` |
+| `GET` | `/api/v1/workspaces/{wsId}` | Bearer JWT | 120 / min | — | `200 OK` -> `WorkspaceResponse` |
+| `PATCH` | `/api/v1/workspaces/{wsId}` | Bearer JWT | 120 / min | `UpdateWorkspaceRequest` | `200 OK` -> `WorkspaceResponse` |
+| `DELETE` | `/api/v1/workspaces/{wsId}` | Bearer JWT | 120 / min | — | `200 OK` -> `Void` (Soft Delete) |
+
+---
+
+### 5. Standardized `ErrorCode` Catalog
+
+| Category | Error Codes | HTTP Status |
+|---|---|---|
+| **Validation & Input** | `VALIDATION_FAILED`, `UNREADABLE_PDF`, `NO_TEXT_LAYER`, `CONTEXT_TOO_LARGE` | `422 Unprocessable Entity` |
+| **Authentication** | `UNAUTHORIZED`, `INVALID_CREDENTIALS`, `TOKEN_EXPIRED`, `TOKEN_INVALID`, `TOKEN_REUSED` | `401 Unauthorized` |
+| **Authorization** | `FORBIDDEN` | `403 Forbidden` |
+| **Resources & State** | `NOT_FOUND` | `404 Not Found` |
+| **Conflicts & Quotas** | `ALREADY_EXISTS`, `QUOTA_EXCEEDED`, `DOCUMENT_NOT_READY`, `CROSS_WORKSPACE` | `409 Conflict` |
+| **Media & Payload** | `FILE_TOO_LARGE` (`413`), `UNSUPPORTED_TYPE` (`415`), `CONTENT_MISMATCH` (`415`) | `413` / `415` |
+| **Throttling & Server** | `RATE_LIMITED` (`429`), `INTERNAL` (`500`) | `429` / `500` |
 
 ---
 
@@ -91,16 +252,15 @@ Modular directory structure established under `com.noir.research.ai`:
 
 | Component | Technology |
 |---|---|
-| **Language** | Java 21 (Records, Modern Syntax) |
-| **Framework** | Spring Boot 4.x & Spring Security |
-| **Authentication** | JJWT (`0.12.6`) + BCrypt |
-| **Rate Limiting** | Bucket4j (`8.10.1`) |
-| **ORM / Data** | Spring Data JPA / Hibernate |
+| **Language** | Java 21 (Records, Pattern Matching) |
+| **Framework** | Spring Boot `4.1.2` & Spring Security |
+| **Authentication** | JJWT `0.12.6` + BCrypt (Strength `12`) |
+| **Rate Limiting** | Bucket4j `8.10.1` |
+| **ORM / Data** | Spring Data JPA / Hibernate (`7.4.x`) |
 | **Database** | PostgreSQL 16 with `pgvector` extension |
 | **Validation** | Jakarta Bean Validation (`hibernate-validator`) |
-| **Boilerplate** | Lombok |
+| **Testing** | JUnit 5, Spring Boot Test, MockMvc |
 | **Containerization** | Docker & Docker Compose |
-| **Build Tool** | Maven Wrapper (`mvnw`) |
 
 ---
 
@@ -108,87 +268,93 @@ Modular directory structure established under `com.noir.research.ai`:
 
 ```text
 ai-research/
-├── docker-compose.yml                      # PostgreSQL + pgvector container definition
-├── pom.xml                                 # Maven dependencies & build configuration
-├── README.md                               # Project documentation
+├── docker-compose.yml                              # PostgreSQL 16 + pgvector container
+├── pom.xml                                         # Maven dependencies & build config
+├── README.md                                       # Architecture & LLD documentation
 └── src/
     ├── main/
     │   ├── java/com/noir/research/
     │   │   ├── AiResearchApplication.java
-    │   │   ├── common/                     # Base entities, ApiResponse & ErrorCode
+    │   │   ├── common/                             # Entities, ApiResponse & GlobalExceptionHandler
     │   │   │   ├── ApiError.java
     │   │   │   ├── ApiException.java
     │   │   │   ├── ApiResponse.java
     │   │   │   ├── AuditableEntity.java
     │   │   │   ├── BaseEntity.java
     │   │   │   ├── ErrorCode.java
+    │   │   │   ├── GlobalExceptionHandler.java
     │   │   │   └── SoftDeletable.java
-    │   │   ├── config/                     # Auditing, CORS & JWT properties
+    │   │   ├── config/                             # Auditing, CORS & JWT properties
     │   │   │   ├── CorsConfig.java
     │   │   │   ├── JpaAuditingConfig.java
     │   │   │   └── JwtProperties.java
-    │   │   ├── security/                   # Security filter chain, JWT & rate limiting
+    │   │   ├── security/                           # Security filter chain, JWT & rate limiting
     │   │   │   ├── AuthPrincipal.java
+    │   │   │   ├── CurrentUser.java
+    │   │   │   ├── CurrentUserArgumentResolver.java
+    │   │   │   ├── CustomUserImplementation.java
     │   │   │   ├── JwtAuthFilter.java
     │   │   │   ├── JwtService.java
     │   │   │   ├── RateLimitFilter.java
     │   │   │   ├── RestAccessDeniedHandler.java
     │   │   │   ├── RestAuthEntryPoint.java
-    │   │   │   └── SecurityConfig.java
-    │   │   ├── user/                       # User management & auth endpoints
+    │   │   │   ├── SecurityConfig.java
+    │   │   │   └── WebMvcConfig.java
+    │   │   ├── user/                               # Auth & user profile module
     │   │   │   ├── AuthController.java
     │   │   │   ├── AuthService.java
     │   │   │   ├── CommonPassword.java
     │   │   │   ├── User.java
+    │   │   │   ├── UserController.java
     │   │   │   ├── UserRepository.java
     │   │   │   ├── UserRole.java
     │   │   │   ├── UserService.java
     │   │   │   ├── UserStatus.java
     │   │   │   └── dto/
     │   │   │       ├── AuthResponse.java
+    │   │   │       ├── ChangePasswordRequest.java
+    │   │   │       ├── LoginRequest.java
+    │   │   │       ├── MeResponse.java
     │   │   │       ├── RegisterRequest.java
     │   │   │       └── UserResponse.java
-    │   │   └── ai/                         # AI and RAG pipeline packages
+    │   │   ├── workspace/                          # Workspace CRUD & usage counters
+    │   │   │   ├── Workspace.java
+    │   │   │   ├── WorkspaceController.java
+    │   │   │   ├── WorkspaceRepository.java
+    │   │   │   ├── WorkspaceService.java
+    │   │   │   └── dto/
+    │   │   │       ├── CreateWorkspaceRequest.java
+    │   │   │       ├── UpdateWorkspaceRequest.java
+    │   │   │       └── WorkspaceResponse.java
+    │   │   └── ai/                                 # Planned AI / RAG packages
     │   │       ├── chat/
     │   │       ├── chunk/
     │   │       ├── context/
     │   │       ├── embedding/
     │   │       └── retrive/
     │   └── resources/
-    │       └── application.yaml            # Datasource, JPA, JWT & CORS config
-    └── test/                               # Unit & integration tests
+    │       └── application.yaml
+    └── test/
+        └── java/com/noir/research/
+            ├── AiResearchApplicationTests.java
+            └── user/AuthEndpointsIntegrationTest.java
 ```
 
 ---
 
-## ⚙️ Getting Started
+## ⚙️ Getting Started & Testing
 
 ### Prerequisites
-- **JDK 21** or later installed
-- **Docker** and **Docker Compose**
+- **JDK 21+**
+- **Docker & Docker Compose**
 
-### 1. Clone the Repository
-```bash
-git clone https://github.com/vikas-prajapatii/ai-research.git
-cd ai-research
-```
-
-### 2. Start PostgreSQL with pgvector
+### 1. Start PostgreSQL with pgvector
 ```bash
 docker-compose up -d
-```
-Verify the container is healthy:
-```bash
 docker-compose ps
 ```
 
-### 3. Configure Environment (Optional for Local Dev)
-`src/main/resources/application.yaml` includes local development defaults:
-- `JWT_SECRET`: Base64-encoded 256-bit secret key (override in production via environment variable).
-- `app.jwt.access-ttl`: `15m`
-- `app.cors.allowed-origins`: `http://localhost:5173`
-
-### 4. Run the Spring Boot Application
+### 2. Run the Application
 ```bash
 # Windows
 .\mvnw.cmd spring-boot:run
@@ -196,21 +362,31 @@ docker-compose ps
 # Linux / macOS
 ./mvnw spring-boot:run
 ```
+Runs on port **`5000`** with local defaults for `JWT_SECRET`, `app.jwt.access-ttl` (`15m`), and `app.cors.allowed-origins` (`http://localhost:5173`).
 
-The application runs on port **`5000`** by default.
+### 3. Run Integration Tests
+```bash
+# Windows
+.\mvnw.cmd test
+
+# Linux / macOS
+./mvnw test
+```
+`AuthEndpointsIntegrationTest` runs against PostgreSQL and verifies registration, login, `/users/me`, password change, duplicate/common-password rejections, DTO validation, and Bucket4j rate limiting.
 
 ---
 
-## 🗺️ Roadmap & Next Steps
+## 🗺️ Roadmap
 
-- [x] Implement user registration endpoint (`POST /api/v1/auth/register`) with BCrypt hashing & common-password checks.
-- [x] Add Spring Security filter chain, JWT filter (`JwtAuthFilter`), CORS config, and Bucket4j rate limiting (`RateLimitFilter`).
-- [ ] Wire `JwtService` token generation into `AuthService` and implement `/api/v1/auth/login`.
-- [ ] Add `@RestControllerAdvice` global exception handler for `ApiException` and validation errors.
-- [ ] Implement Spring AI or LangChain4j vector store integration with `pgvector`.
-- [ ] Build document upload & chunking pipeline (PDF, Markdown, TXT).
-- [ ] Implement RAG query endpoint with cosine similarity search (`<=>`).
-- [ ] Add OpenAPI / Swagger UI documentation.
+- [x] Domain hierarchy (`BaseEntity`, `AuditableEntity`, `SoftDeletable`) & `GlobalExceptionHandler`.
+- [x] Stateless JWT authentication (`JwtService`, `JwtAuthFilter`, `@CurrentUser`) & Bucket4j `RateLimitFilter`.
+- [x] Auth & user endpoints (`/register`, `/login`, `/change-password`, `/users/me`) + integration tests.
+- [x] Workspace CRUD module (`/api/v1/workspaces`) with soft delete & storage/chat counters.
+- [ ] Workspace integration tests (`WorkspaceEndpointsIntegrationTest`).
+- [ ] Document ingestion, PDF text extraction, and chunking pipeline (`ai/chunk`).
+- [ ] Vector embeddings & `pgvector` similarity search (`ai/embedding`, `ai/retrive`).
+- [ ] RAG context builder & conversational chat endpoints (`ai/context`, `ai/chat`).
+- [ ] OpenAPI / Swagger UI configuration.
 
 ---
 
