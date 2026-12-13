@@ -255,12 +255,73 @@ erDiagram
 | **Language** | Java 21 (Records, Pattern Matching) |
 | **Framework** | Spring Boot `4.1.2` & Spring Security |
 | **Authentication** | JJWT `0.12.6` + BCrypt (Strength `12`) |
-| **Rate Limiting** | Bucket4j `8.10.1` |
+| **Rate Limiting** | Bucket4j `8.19.0` (`bucket4j_jdk17-core`) |
+| **Document Parsing & MIME** | Apache PDFBox `3.0.8` + Apache Tika `4.3.0` |
+| **Object Storage** | AWS SDK S3 `2.60.4` (Backblaze B2 S3-compatible) |
 | **ORM / Data** | Spring Data JPA / Hibernate (`7.4.x`) |
 | **Database** | PostgreSQL 16 with `pgvector` extension |
 | **Validation** | Jakarta Bean Validation (`hibernate-validator`) |
 | **Testing** | JUnit 5, Spring Boot Test, MockMvc |
 | **Containerization** | Docker & Docker Compose |
+
+---
+
+## 🧠 Technology Choices: Use, Rationale & Alternatives
+
+### 1. Bucket4j (`bucket4j_jdk17-core:8.19.0`) — Rate Limiting
+- **Where & How Used**: `RateLimitFilter` creates per-user (`user:<id>`) or per-IP (`ip:<addr>`) token buckets to throttle `/auth/login` (`5/min`), `/auth/register` (`3/hr`), `/workspaces/*/documents` (`20/hr`), and `/api/v1/**` (`120/min`).
+- **Why We Use It**: Native Java token-bucket algorithm with lock-free thread safety, exact `Bandwidth` / `Refill` control per endpoint, zero external infrastructure required in single-node mode, and seamless future migration to Redis/Hazelcast distributed buckets.
+- **Alternatives**:
+  - **Resilience4j RateLimiter**: Good for service-to-service calls, but less suited for dynamic per-IP/per-user HTTP bucket keys out of the box.
+  - **Redis + Lua / Spring Cloud Gateway**: Ideal for multi-instance horizontal scaling, at the cost of extra Redis/gateway infrastructure.
+  - **Nginx / Cloudflare Rate Limiting**: Edge-level protection, but lacks awareness of JWT `userId` claims inside application routes.
+
+### 2. Apache PDFBox (`pdfbox:3.0.8`) — PDF Validation & Text Extraction
+- **Where & How Used**: `DocumentValidator.assertReadablePdf(...)` opens uploaded bytes via `Loader.loadPDF(...)` to reject corrupted files, password-protected/encrypted PDFs (`UNREADABLE_PDF`), and PDFs exceeding `app.limits.max-pdf-pages` (`800`). Also forms the base for upcoming text extraction in the RAG chunking pipeline.
+- **Why We Use It**: Permissive **Apache 2.0 license** (safe for commercial and portfolio projects), pure Java (no native OS binaries), actively maintained v3.x API, and handles both structural PDF checks and text extraction.
+- **Alternatives**:
+  - **iText (7/8)**: Feature-rich PDF engine, but AGPL-licensed (requires open-sourcing your app or buying a commercial license).
+  - **OpenPDF**: LGPL/MPL fork of older iText, primarily geared toward PDF generation rather than modern extraction/inspection.
+  - **Tika AutoDetectParser / Python PyMuPDF sidecar**: Tika internally wraps PDFBox anyway; a Python microservice adds cross-service deployment overhead.
+
+### 3. Apache Tika (`tika-core:4.3.0`) — Magic-Byte MIME Detection
+- **Where & How Used**: `DocumentValidator.detectMime(...)` inspects the file's binary header + filename before trusting the upload, rejecting disguised files (e.g., an `.exe` renamed to `.pdf`) with `415 CONTENT_MISMATCH`.
+- **Why We Use It**: Prevents extension spoofing by reading actual file magic bytes (`%PDF-`) with minimal footprint (`tika-core` alone avoids pulling heavy parser bundles).
+- **Alternatives**:
+  - **`Files.probeContentType` / Servlet `getContentType()`**: Relies purely on OS file associations or client-supplied HTTP headers, both easily spoofed.
+  - **Apache Commons Imaging / jMimeMagic**: Smaller scope or unmaintained compared to Tika's actively updated magic signature database.
+
+### 4. AWS SDK S3 (`s3:2.60.4`) + Backblaze B2 — Object Storage
+- **Where & How Used**: `S3Config` wires `S3Client` and `S3Presigner` against Backblaze B2's S3-compatible endpoint (`app.storage.*`), and `B2StorageService` handles object uploads (`put`), streaming downloads (`get`), deletions, and time-limited `presignGet` URLs.
+- **Why We Use It**: Storing raw PDFs in object storage keeps PostgreSQL lean and fast; **Backblaze B2** is S3-API compatible at a fraction of AWS S3 storage/egress pricing, and programming against the standard `S3Client` interface lets us swap providers via config only.
+- **Alternatives**:
+  - **Amazon S3 / Cloudflare R2 / Google Cloud Storage**: Production standards (R2 offers zero egress; AWS S3 offers deepest ecosystem) — all S3-compatible options work with the exact same `S3Config` code.
+  - **MinIO (Self-Hosted)**: Great for fully offline local S3 emulation via Docker, though it requires managing another container.
+  - **Local Filesystem / Postgres `bytea` BLOBs**: Simplest for demos, but breaks horizontal scaling (local disk) or bloats DB backups and memory (`bytea`).
+
+### 5. JJWT (`0.12.6`) + BCrypt (Strength `12`) — Auth & Password Security
+- **Where & How Used**: `JwtService` + `JwtAuthFilter` sign and verify stateless HMAC-SHA access tokens; `SecurityConfig` configures `BCryptPasswordEncoder(12)` for `AuthService`.
+- **Why We Use It**: Stateless JWT avoids session table lookups on every request while embedding `userId`, `email`, and `role` (`AuthPrincipal`). BCrypt includes built-in salting and configurable work factor (`12`) to resist brute-force/GPU cracking.
+- **Alternatives**:
+  - **JWT Alternatives**: **Spring Security OAuth2 Resource Server + Nimbus JOSE+JWT** (preferred for RS256/JWKS asymmetric key rotation across microservices) or **Auth0 `java-jwt`**.
+  - **Session/Cookie Auth (Spring Session + Redis)**: Instant server-side session revocation, at the cost of stateful Redis lookups per request.
+  - **Password Hashing Alternatives**: **Argon2id** (memory-hard, winner of the Password Hashing Competition) or **scrypt** — stronger against ASIC/GPU attacks, though BCrypt `12` remains widely supported with zero native library quirks.
+
+### 6. PostgreSQL 16 + `pgvector` — Relational & Vector Store
+- **Where & How Used**: Containerized via `docker-compose.yml` (port `5442:5432`) storing `users`, `workspaces`, `documents`, and upcoming chunk embeddings.
+- **Why We Use It**: Keeps transactional relational data (ACID foreign keys, user/workspace ownership, soft deletes) and vector similarity search in **one database**, eliminating dual-write sync issues, extra network hops, and separate backup pipelines.
+- **Alternatives**:
+  - **Dedicated Vector DBs (Qdrant, Pinecone, Milvus, Weaviate)**: Better suited for billion-scale vector workloads or managed SaaS vector pipelines, but introduce eventual consistency and extra infrastructure for relational metadata.
+  - **Elasticsearch / OpenSearch**: Strong full-text BM25 + k-NN hybrid search, heavier JVM memory footprint.
+
+### 7. Spring Data JPA / Hibernate (`open-in-view: false`, UTC) & SHA-256 Checksums
+- **Where & How Used**: `BaseEntity`, `AuditableEntity`, `SoftDeletable`, repositories (`UserRepository`, `WorkspaceRepository`, `DocumentRepository`), and `DocumentValidator.sha256(...)`.
+- **Why We Use It**:
+  - **JPA/Hibernate**: Rapid CRUD, derived queries, and `@EntityListeners` auditing (`createdAt`, `updatedAt`); disabling OSIV (`open-in-view: false`) prevents holding DB connections during JSON serialization.
+  - **SHA-256 (`DigestInputStream`)**: Computes deterministic content hashes to detect and deduplicate identical PDF uploads per workspace without re-storing/re-embedding duplicates.
+- **Alternatives**:
+  - **JPA Alternatives**: **jOOQ** (type-safe SQL with full control over complex `pgvector` native queries) or **Spring Data JDBC** (simpler, no dirty-checking magic, lighter weight).
+  - **Checksum Alternatives**: **MD5 / SHA-1** (faster, but vulnerable to collisions) or **BLAKE3** (faster modern hash, requires an external library unlike JDK's built-in `MessageDigest` SHA-256).
 
 ---
 
@@ -284,10 +345,25 @@ ai-research/
     │   │   │   ├── ErrorCode.java
     │   │   │   ├── GlobalExceptionHandler.java
     │   │   │   └── SoftDeletable.java
-    │   │   ├── config/                             # Auditing, CORS & JWT properties
+    │   │   ├── config/                             # Auditing, CORS, S3 & typed properties
     │   │   │   ├── CorsConfig.java
     │   │   │   ├── JpaAuditingConfig.java
-    │   │   │   └── JwtProperties.java
+    │   │   │   ├── JwtProperties.java
+    │   │   │   ├── LimitsProperties.java
+    │   │   │   ├── PropertiesEnableConfig.java
+    │   │   │   ├── S3Config.java
+    │   │   │   └── StorageProperties.java
+    │   │   ├── document/                           # Document entity, validator & B2/S3 storage
+    │   │   │   ├── Document.java
+    │   │   │   ├── DocumentRepository.java
+    │   │   │   ├── DocumentStatus.java
+    │   │   │   ├── DocumentValidator.java
+    │   │   │   ├── SourceType.java
+    │   │   │   └── storage/
+    │   │   │       ├── B2StorageService.java
+    │   │   │       ├── PresignedUrl.java
+    │   │   │       ├── StorageKeyFactory.java
+    │   │   │       └── StorageService.java
     │   │   ├── security/                           # Security filter chain, JWT & rate limiting
     │   │   │   ├── AuthPrincipal.java
     │   │   │   ├── CurrentUser.java
