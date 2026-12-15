@@ -1,4 +1,4 @@
-package com.noir.research.chunk;
+package com.noir.research.ai.chunk;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;

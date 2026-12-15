@@ -1,4 +1,4 @@
-package com.noir.research.chunk;
+package com.noir.research.ai.chunk;
 import com.noir.research.common.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

@@ -1,4 +1,4 @@
-package com.noir.research.chunk;
+package com.noir.research.ai.chunk;
 import com.noir.research.ai.token.TokenCounter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.ai.document.Document;

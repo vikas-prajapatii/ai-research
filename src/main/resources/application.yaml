@@ -1,3 +1,5 @@
+server:
+  port: 5000
 spring:
   application:
     name: ai-research
@@ -13,8 +15,21 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
-server:
-  port: 5000
+  ai:
+    openai:
+      api-key: ${OPEN_API_KEY:test-key}
+      chat:
+        options:
+          model: gpt-4o-mini
+          temperature: 0.1
+      embedding:
+        model: text-embedding-3-small
+      vectorstore:
+        pgvector:
+          dimensions: 1536
+          index-type: hnsw
+          distance-type: cosine-distance
+          initialize-schema: true
 
 app:
   jwt:
@@ -31,6 +46,15 @@ app:
     application-key: K005VR4xdfJdRvNMTmkkWfJBhuu0pr8
     path-style-access: true
   limits:
-    max-files-bytes: 26214400
+    max-file-bytes: 26214400
     workspace-bytes: 524288000
-    max-pdf-ages: 800
+    max-pdf-pages: 800
+  embedding:
+    batch-size: 100
+  chat:
+    context-window: 128000
+    max-output-tokens: 4096
+    system-prompt-reserve: 1000
+    history-budget: 4000
+    min-evidence-score: 0.35
+    encoding: CL100K_BASE

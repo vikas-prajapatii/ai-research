@@ -1,4 +1,4 @@
-package com.noir.research.chunk;
+package com.noir.research.ai.chunk;
 
 import java.util.List;
 

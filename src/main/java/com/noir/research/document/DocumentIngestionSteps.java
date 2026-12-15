@@ -1,10 +1,10 @@
 package com.noir.research.document;
 
-import com.noir.research.ai.embedding.ChunkEmbeddingService;
-import com.noir.research.chunk.Chunk;
-import com.noir.research.chunk.Chunker;
-import com.noir.research.chunk.DocumentChunk;
-import com.noir.research.chunk.DocumentChunkRepository;
+import com.noir.research.ai.embed.ChunkEmbeddingService;
+import com.noir.research.ai.chunk.Chunk;
+import com.noir.research.ai.chunk.Chunker;
+import com.noir.research.ai.chunk.DocumentChunk;
+import com.noir.research.ai.chunk.DocumentChunkRepository;
 import com.noir.research.common.ApiException;
 import com.noir.research.common.ErrorCode;
 import com.noir.research.document.extract.ExtractionResult;
