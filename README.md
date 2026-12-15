@@ -20,13 +20,13 @@ flowchart TD
     Security --> Resolver["CurrentUserArgumentResolver\n(@CurrentUser UUID / AuthPrincipal)"]
     Resolver --> Controllers["REST Controllers (Port 5000)"]
 
-    subgraph Core Modules
+    subgraph CoreModules["Core Modules"]
         AuthMod["Auth & User Module\n- /api/v1/auth/**\n- /api/v1/users/me"]
         WorkspaceMod["Workspace Module\n- /api/v1/workspaces/**\n- Soft Delete & Counters"]
         CommonMod["Common & Error Layer\n- ApiResponse / GlobalExceptionHandler\n- BaseEntity / AuditableEntity / SoftDeletable"]
     end
 
-    subgraph AI Pipeline [Planned AI / RAG Packages]
+    subgraph AIPipeline["AI Pipeline (Planned AI / RAG Packages)"]
         Chunking["chunk/"]
         Embedding["embedding/"]
         Retrieval["retrive/"]
@@ -36,7 +36,7 @@ flowchart TD
 
     Controllers --> AuthMod
     Controllers --> WorkspaceMod
-    Controllers --> AI Pipeline
+    Controllers --> AIPipeline
     AuthMod --> CommonMod
     WorkspaceMod --> CommonMod
 
