@@ -56,13 +56,14 @@ flowchart TD
 
 ## 📐 Low-Level Design (LLD)
 
-### 1. Request Lifecycle & Security Pipeline
+### 1. Complete Security & Authentication Flow
 
 ```mermaid
 %%{init: {'theme': 'base', 'themeVariables': { 'background': '#ffffff', 'actorBkg': '#ffffff', 'actorBorder': '#1e293b', 'actorTextColor': '#0f172a', 'signalColor': '#334155', 'signalTextColor': '#0f172a', 'noteBkgColor': '#f8fafc', 'noteBorderColor': '#94a3b8' }}}%%
 sequenceDiagram
     autonumber
     participant C as Client
+    participant CORS as CorsConfig
     participant RL as RateLimitFilter
     participant JWT as JwtAuthFilter
     participant SC as SecurityFilterChain
@@ -70,27 +71,28 @@ sequenceDiagram
     participant CTRL as Controller / Service
     participant EX as GlobalExceptionHandler
 
-    C->>RL: HTTP Request (/api/v1/...)
-    RL->>RL: Resolve bucket key (user:id or ip:addr)
-    alt Quota exceeded
+    C->>CORS: HTTP Request (/api/v1/...)
+    CORS->>RL: Validate Origin / Preflight (http://localhost:5173)
+    RL->>RL: Parse Bearer JWT (optional) -> key user:id or ip:addr
+    alt Bucket quota exhausted
         RL-->>C: 429 RATE_LIMITED (ApiResponse JSON)
     else Allowed
         RL->>JWT: Forward request
-        JWT->>JWT: Extract & verify Bearer token via JwtService
-        opt Valid token
-            JWT->>JWT: Set AuthPrincipal in SecurityContextHolder
+        JWT->>JWT: Extract Authorization Bearer token -> JwtService.parse()
+        opt Signature & expiry valid
+            JWT->>JWT: Set UsernamePasswordAuthenticationToken(AuthPrincipal, ROLE_*)
         end
-        JWT->>SC: Authorize route
-        alt Unauthenticated on protected route
+        JWT->>SC: Evaluate route authorization
+        alt Missing/invalid JWT on protected route
             SC-->>C: 401 UNAUTHORIZED (RestAuthEntryPoint)
-        else Forbidden
+        else Insufficient authority / AccessDeniedException
             SC-->>C: 403 FORBIDDEN (RestAccessDeniedHandler)
-        else Authorized
-            SC->>AR: Resolve @CurrentUser parameter
-            AR->>CTRL: Invoke controller & @Transactional service
-            alt ApiException / BadCredentials / Validation error
+        else Authorized (permitAll or authenticated)
+            SC->>AR: Resolve @CurrentUser UUID / AuthPrincipal
+            AR->>CTRL: Invoke Controller -> @Transactional Service
+            alt ApiException / BadCredentials / MethodArgumentNotValid
                 CTRL->>EX: Throw exception
-                EX-->>C: Mapped HTTP status + ApiResponse.error(traceId)
+                EX-->>C: Mapped HTTP Status + ApiResponse.error(traceId)
             else Success
                 CTRL-->>C: 200 / 201 + ApiResponse.ok(data)
             end
@@ -98,23 +100,85 @@ sequenceDiagram
     end
 ```
 
-- **Stateless Filter Order (`SecurityConfig`)**:
-  - CSRF disabled; `SessionCreationPolicy.STATELESS`.
-  - CORS enabled via `CorsConfig` (`app.cors.allowed-origins`, allowing `GET, POST, PATCH, DELETE, OPTIONS`).
-  - Public routes: `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `/actuator/health/**`, `/v3/api-docs/**`, `/swagger-ui/**`.
-  - Protected routes: `/api/v1/auth/change-password`, `/api/v1/users/me`, `/api/v1/workspaces/**`, `/api/v1/documents/**`, and all other paths.
-  - `RateLimitFilter` and `JwtAuthFilter` execute before `UsernamePasswordAuthenticationFilter`.
-- **Rate Limiting (`RateLimitFilter` + Bucket4j)**:
-  - `POST /api/v1/auth/login`: **5 requests / 1 minute**.
-  - `POST /api/v1/auth/register`: **3 requests / 1 hour**.
-  - `POST /api/v1/workspaces/*/documents`: **20 requests / 1 hour**.
-  - General `/api/v1/**`: **120 requests / 1 minute**.
-  - Key resolution: `user:<userId>` when a valid `Bearer` JWT is supplied; otherwise `ip:<clientIp>` (`X-Forwarded-For` first hop or `remoteAddr`).
-- **JWT & Principal Resolution (`JwtService`, `JwtProperties`, `CurrentUserArgumentResolver`)**:
-  - `JwtService` signs HMAC-SHA tokens using Base64 `app.jwt.secret` and `app.jwt.access-ttl` (`15m` default) with claims `sub` (`userId`), `email`, `role`, `jti`, `iat`, `exp`.
-  - `JwtAuthFilter` parses tokens statelessly without database hits and stores `AuthPrincipal(userId, email, role)` with `ROLE_<role>`.
-  - `CurrentUserArgumentResolver` (registered in `WebMvcConfig`) injects `@CurrentUser UUID` or `@CurrentUser AuthPrincipal` into controller methods.
-  - `CustomUserImplementation` provides a `UserDetailsService` bean (checking `UserStatus.SUSPEND`) so Spring Boot skips default random password generation at startup.
+#### Step-by-Step Security Pipeline
+1. **CORS (`CorsConfig` + `SecurityConfig`)**:
+   - Registers `/api/**` with `app.cors.allowed-origins` (`http://localhost:5173`), methods `GET, POST, PATCH, DELETE, OPTIONS`, headers `Authorization, Content-Type`, `allowCredentials = true`, and `maxAge = 3600s`.
+2. **Stateless Session & CSRF (`SecurityConfig`)**:
+   - Configures `SessionCreationPolicy.STATELESS` and disables CSRF (pure Bearer JWT API).
+   - Public endpoints (`permitAll`): `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/google`, `/actuator/health/**`, `/v3/api-docs/**`, `/swagger-ui/**`, `/swagger-ui.html`.
+   - Protected endpoints (`authenticated`): `/api/v1/auth/change-password`, `/api/v1/users/me`, `/api/v1/workspaces/**`, `/api/v1/documents/**`, and any other route.
+3. **Bucket4j Rate Limiting (`RateLimitFilter`)**:
+   - Executes before `UsernamePasswordAuthenticationFilter`.
+   - Resolves bucket key: `user:<userId>` if a valid Bearer JWT is present, otherwise `ip:<clientIp>` (`X-Forwarded-For` first IP or `remoteAddr`).
+   - Enforces per-route quotas:
+     - `POST /api/v1/auth/login`: **5 requests / 1 minute** (`login`)
+     - `POST /api/v1/auth/register`: **3 requests / 1 hour** (`register`)
+     - `POST /api/v1/auth/google`: **10 requests / 1 minute** (`google_auth`)
+     - `POST /api/v1/workspaces/*/documents`: **20 requests / 1 hour** (`upload`)
+     - General `/api/v1/**`: **120 requests / 1 minute** (`general`)
+   - Exceeding any quota immediately returns HTTP `429` (`ErrorCode.RATE_LIMITED`) with a JSON `ApiResponse`.
+4. **Stateless JWT Verification (`JwtAuthFilter` + `JwtService` + `JwtProperties`)**:
+   - Executes before `UsernamePasswordAuthenticationFilter`.
+   - Reads `Authorization: Bearer <token>` and validates it via `JwtService.parse(token)` using HMAC-SHA (`app.jwt.secret`, Base64-decoded) and `app.jwt.access-ttl` (`15m`).
+   - Valid tokens populate `SecurityContextHolder` with `AuthPrincipal(userId, email, role)` and `ROLE_<role>` authority with **zero database queries**.
+   - Expired, malformed, or tampered tokens all return `Optional.empty()` uniformly so downstream authorization triggers `401 UNAUTHORIZED` on protected routes.
+5. **Security Exception Handling (`RestAuthEntryPoint`, `RestAccessDeniedHandler`, `GlobalExceptionHandler`)**:
+   - Filter-level auth failures return JSON via `RestAuthEntryPoint` (`401 UNAUTHORIZED`) and `RestAccessDeniedHandler` (`403 FORBIDDEN`).
+   - Controller/service exceptions return JSON via `GlobalExceptionHandler` (`BadCredentialsException` -> `401 INVALID_CREDENTIALS`, `MethodArgumentNotValidException` -> `422 VALIDATION_FAILED`, `ApiException` -> `ErrorCode.status()`).
+6. **Controller Principal Injection (`@CurrentUser` + `CurrentUserArgumentResolver` + `WebMvcConfig`)**:
+   - Registered in `WebMvcConfig.addArgumentResolvers(...)`.
+   - Extracts `AuthPrincipal` from `SecurityContextHolder` to inject either `@CurrentUser UUID` or `@CurrentUser AuthPrincipal` into controller methods (throwing `401 UNAUTHORIZED` if absent).
+7. **Startup `UserDetailsService` (`CustomUserImplementation`)**:
+   - Registered as a Spring Bean solely so Spring Boot does not auto-generate a default user and random startup password.
+   - Safely handles Google-only users (`passwordHash == null` -> `""`) and maps `UserStatus.SUSPEND` to `disabled = true`.
+8. **Authentication Flows (Local + Google Login & Signup)**:
+
+```mermaid
+%%{init: {'theme': 'base', 'themeVariables': { 'background': '#ffffff', 'actorBkg': '#ffffff', 'actorBorder': '#1e293b', 'actorTextColor': '#0f172a', 'signalColor': '#334155', 'signalTextColor': '#0f172a', 'noteBkgColor': '#f8fafc', 'noteBorderColor': '#94a3b8' }}}%%
+sequenceDiagram
+    autonumber
+    participant FE as Frontend (Google Sign-In)
+    participant AC as AuthController (/api/v1/auth/google)
+    participant AS as AuthService
+    participant GV as GoogleIdTokenVerifierImpl
+    participant JWKS as Google JWKS (oauth2/v3/certs)
+    participant DB as UserRepository (PostgreSQL)
+    participant JWT as JwtService
+
+    FE->>AC: POST { "idToken": "<google_id_token>" }
+    AC->>AS: authenticateWithGoogle(request)
+    AS->>GV: verify(idToken)
+    GV->>JWKS: Verify RSA signature (NimbusJwtDecoder)
+    GV->>GV: Validate exp, iss (accounts.google.com) & aud (app.google.client-id)
+    alt Invalid / expired token
+        GV-->>AC: 401 TOKEN_INVALID
+    else Valid claims
+        GV-->>AS: GoogleIdTokenClaims(googleId, email, fullName, emailVerified)
+        alt emailVerified == false
+            AS-->>AC: 401 UNAUTHORIZED
+        else Verified email
+            AS->>DB: findByGoogleId(sub) orElse findByEmail(email)
+            alt New user (Signup)
+                AS->>DB: Save User.registerWithGoogle (provider=GOOGLE, emailVerified=true)
+            else Existing user (Login / Link)
+                opt status == SUSPEND
+                    AS-->>AC: 403 FORBIDDEN
+                end
+                opt googleId == null (previously LOCAL)
+                    AS->>DB: Link googleId & set emailVerified=true
+                end
+            end
+            AS->>JWT: generateAccessToken(userId, email, role)
+            JWT-->>FE: 200 OK ApiResponse(AuthResponse(accessToken, UserResponse))
+        end
+    end
+```
+
+- **Local Signup (`POST /api/v1/auth/register`)**: Normalizes email, checks duplicates (`409 ALREADY_EXISTS`), rejects weak passwords in `CommonPassword.LIST` (`422 VALIDATION_FAILED`), hashes with `BCryptPasswordEncoder(12)`, saves `AuthProvider.LOCAL` user (`emailVerified = false`), and returns an app JWT.
+- **Local Login (`POST /api/v1/auth/login`)**: Rejects `passwordHash == null` (Google-only accounts) or mismatched passwords (`401 INVALID_CREDENTIALS`), blocks `UserStatus.SUSPEND` (`403 FORBIDDEN`), and returns an app JWT.
+- **Google Login & Signup (`POST /api/v1/auth/google`)**: Verifies Google ID tokens cryptographically via `spring-security-oauth2-jose` (`NimbusJwtDecoder`), auto-provisions new users (`AuthProvider.GOOGLE`, `emailVerified = true`, nullable `passwordHash`), or links existing verified local accounts by email.
+- **Change Password (`POST /api/v1/auth/change-password`)**: Protected by JWT; rejects Google-only accounts (`passwordHash == null` -> `422 VALIDATION_FAILED`), verifies `currentPassword`, and saves the newly BCrypt-hashed password.
+- **Tenant & Ownership Isolation**: Every workspace and document query scopes strictly by `ownerId` (`WorkspaceRepository`, `DocumentRepository`), and every vector in `pgvector` enforces `workspaceId` metadata filtering.
 
 ---
 
@@ -181,6 +245,8 @@ classDiagram
         +String fullName
         +UserRole role
         +UserStatus status
+        +AuthProvider provider
+        +String googleId
         +boolean emailVerified
     }
     class Workspace {
@@ -231,10 +297,12 @@ erDiagram
     USERS {
         uuid id PK
         varchar email UK
-        varchar password_hash
+        varchar password_hash "NULL for Google-only"
         varchar full_name
         varchar role
         varchar status
+        varchar provider "LOCAL | GOOGLE"
+        varchar google_id UK
         boolean email_verified
         timestamp created_at
         timestamp updated_at
@@ -296,7 +364,7 @@ erDiagram
 ### 4. Module-by-Module Component Breakdown
 
 - **User & Auth (`com.noir.research.user`)**:
-  - `AuthService`: `register` (email normalization, duplicate check, `CommonPassword` blocklist, BCrypt strength 12, JWT issuance), `login` (password match + `UserStatus.SUSPEND` guard), and `changePassword`.
+  - `AuthService`: `register` (email normalization, duplicate check, `CommonPassword` blocklist, BCrypt strength 12, JWT issuance), `login` (password match + Google-only guard + `UserStatus.SUSPEND` guard), `authenticateWithGoogle` (JWKS ID-token verification, auto-signup & local account linking), and `changePassword`.
   - `UserService` (`@Transactional(readOnly = true)`): `getById` and `workspaceCount`.
 - **Workspace (`com.noir.research.workspace`)**:
   - `WorkspaceService`: `create` (case-insensitive per-owner uniqueness), `listForOwner`, `get` (owner + `deletedAt IS NULL`), `update`, `delete` (soft delete), `adjustCounters`, and `adjustChatCount`.
@@ -320,6 +388,7 @@ erDiagram
 |---|---|---|---|---|---|
 | `POST` | `/api/v1/auth/register` | Public | 3 / hr | `RegisterRequest` | `200 OK` -> `AuthResponse(accessToken, UserResponse)` |
 | `POST` | `/api/v1/auth/login` | Public | 5 / min | `LoginRequest` | `200 OK` -> `AuthResponse(accessToken, UserResponse)` |
+| `POST` | `/api/v1/auth/google` | Public | 10 / min | `GoogleAuthRequest` | `200 OK` -> `AuthResponse(accessToken, UserResponse)` |
 | `POST` | `/api/v1/auth/change-password` | Bearer JWT | 120 / min | `ChangePasswordRequest` | `200 OK` -> `Void` |
 | `GET` | `/api/v1/users/me` | Bearer JWT | 120 / min | — | `200 OK` -> `MeResponse(UserResponse, workspaceCount)` |
 | `POST` | `/api/v1/workspaces` | Bearer JWT | 120 / min | `CreateWorkspaceRequest` | `201 Created` -> `WorkspaceResponse` |
@@ -359,7 +428,7 @@ erDiagram
 | **Framework** | Spring Boot `4.1.2` & Spring Security |
 | **AI & Vector Store** | Spring AI `2.1.0` (`spring-ai-commons`, `openai`, `pgvector`) |
 | **Token Counting** | JTokkit `1.1.0` |
-| **Authentication** | JJWT `0.12.6` + BCrypt (Strength `12`) |
+| **Authentication** | JJWT `0.12.6` + BCrypt (`12`) + `spring-security-oauth2-jose` (Google JWKS) |
 | **Rate Limiting** | Bucket4j `8.19.0` (`bucket4j_jdk17-core`) |
 | **Document Parsing & MIME** | Apache PDFBox `3.0.8` + Apache Tika `4.3.0` |
 | **Object Storage** | AWS SDK S3 `2.60.4` (Backblaze B2 S3-compatible) |
@@ -398,10 +467,10 @@ erDiagram
 - **Why We Use It**: Keeps raw PDFs and extracted text out of PostgreSQL; **Backblaze B2** is S3-compatible at lower storage/egress cost while keeping the code portable across any S3 provider.
 - **Alternatives**: **Amazon S3**, **Cloudflare R2**, **MinIO** (self-hosted Docker S3), or local disk / PostgreSQL `bytea`.
 
-### 6. JJWT (`0.12.6`) + BCrypt (Strength `12`) — Auth & Password Security
-- **Where & How Used**: `JwtService` + `JwtAuthFilter` issue and verify stateless HMAC-SHA access tokens; `SecurityConfig` configures `BCryptPasswordEncoder(12)`.
-- **Why We Use It**: Stateless JWT avoids session lookups per request while embedding `userId`, `email`, and `role` (`AuthPrincipal`). BCrypt adds built-in salting and configurable work factor (`12`).
-- **Alternatives**: **Spring Security OAuth2 Resource Server + Nimbus JOSE+JWT**, **Auth0 `java-jwt`**, **Spring Session + Redis**, and **Argon2id / scrypt**.
+### 6. JJWT (`0.12.6`) + BCrypt (Strength `12`) + `spring-security-oauth2-jose` — Auth, Google OAuth & Password Security
+- **Where & How Used**: `JwtService` + `JwtAuthFilter` issue and verify stateless HMAC-SHA access tokens; `SecurityConfig` configures `BCryptPasswordEncoder(12)`; `GoogleIdTokenVerifierImpl` uses `NimbusJwtDecoder` (`spring-security-oauth2-jose`) to verify Google ID tokens against Google's JWKS endpoint.
+- **Why We Use It**: Stateless JWT avoids session lookups per request while embedding `userId`, `email`, and `role` (`AuthPrincipal`). Using `NimbusJwtDecoder` directly verifies Google ID tokens cryptographically without heavy Google API client dependencies. BCrypt adds built-in salting and configurable work factor (`12`).
+- **Alternatives**: **Spring Security OAuth2 Client (`oauth2Login`)** (server-side redirect flow with HTTP sessions), **`com.google.api-client:google-api-client` (`GoogleIdTokenVerifier`)**, **Spring Session + Redis**, and **Argon2id / scrypt** for password hashing.
 
 ### 7. PostgreSQL 16 + `pgvector` — Relational & Vector Store
 - **Where & How Used**: Containerized via `docker-compose.yml` (port `5442:5432`) storing `users`, `workspaces`, `documents`, `document_chunks`, and pgvector HNSW cosine-distance embeddings.
@@ -455,6 +524,7 @@ ai-research/
     │   │   │   ├── ChatModelProperties.java
     │   │   │   ├── CorsConfig.java
     │   │   │   ├── EmbeddingProperties.java
+    │   │   │   ├── GoogleProperties.java
     │   │   │   ├── JpaAuditingConfig.java
     │   │   │   ├── JwtProperties.java
     │   │   │   ├── LimitsProperties.java
@@ -483,11 +553,14 @@ ai-research/
     │   │   │       ├── PresignedUrl.java
     │   │   │       ├── StorageKeyFactory.java
     │   │   │       └── StorageService.java
-    │   │   ├── security/                           # Security filter chain, JWT & rate limiting
+    │   │   ├── security/                           # Security filter chain, JWT, Google verifier & rate limiting
     │   │   │   ├── AuthPrincipal.java
     │   │   │   ├── CurrentUser.java
     │   │   │   ├── CurrentUserArgumentResolver.java
     │   │   │   ├── CustomUserImplementation.java
+    │   │   │   ├── GoogleIdTokenClaims.java
+    │   │   │   ├── GoogleIdTokenVerifierImpl.java
+    │   │   │   ├── GoogleTokenVerifier.java
     │   │   │   ├── JwtAuthFilter.java
     │   │   │   ├── JwtService.java
     │   │   │   ├── RateLimitFilter.java
@@ -497,6 +570,7 @@ ai-research/
     │   │   │   └── WebMvcConfig.java
     │   │   ├── user/                               # Auth & user profile module
     │   │   │   ├── AuthController.java
+    │   │   │   ├── AuthProvider.java
     │   │   │   ├── AuthService.java
     │   │   │   ├── CommonPassword.java
     │   │   │   ├── User.java
@@ -508,6 +582,7 @@ ai-research/
     │   │   │   └── dto/
     │   │   │       ├── AuthResponse.java
     │   │   │       ├── ChangePasswordRequest.java
+    │   │   │       ├── GoogleAuthRequest.java
     │   │   │       ├── LoginRequest.java
     │   │   │       ├── MeResponse.java
     │   │   │       ├── RegisterRequest.java
@@ -526,7 +601,10 @@ ai-research/
     └── test/
         └── java/com/noir/research/
             ├── AiResearchApplicationTests.java
-            └── user/AuthEndpointsIntegrationTest.java
+            ├── security/SecurityLogicTest.java
+            └── user/
+                ├── AuthEndpointsIntegrationTest.java
+                └── GoogleAuthUnitTest.java
 ```
 
 ---
@@ -554,15 +632,17 @@ docker-compose ps
 ```
 Runs on port **`5000`**.
 
-### 3. Run Integration Tests
+### 3. Run Tests
 ```bash
-# Windows
-.\mvnw.cmd test
+# Run security & Google auth unit/MockMvc tests (no Docker/DB required)
+.\mvnw.cmd test -Dtest=GoogleAuthUnitTest,SecurityLogicTest
 
-# Linux / macOS
-./mvnw test
+# Run full test suite including PostgreSQL integration tests (requires Docker PostgreSQL)
+.\mvnw.cmd test
 ```
-`AuthEndpointsIntegrationTest` runs against PostgreSQL and verifies registration, login, `/users/me`, password change, duplicate/common-password rejections, DTO validation, and Bucket4j rate limiting.
+- `SecurityLogicTest`: verifies `JwtService`, `JwtAuthFilter`, `RateLimitFilter` (`login` + `google_auth` quotas), `CurrentUserArgumentResolver`, `RestAuthEntryPoint`, `RestAccessDeniedHandler`, `CorsConfig`, `BCryptPasswordEncoder(12)`, `CustomUserImplementation`, and `GoogleIdTokenVerifierImpl`.
+- `GoogleAuthUnitTest`: verifies Google signup, local-account linking, suspended/unverified-email rejection, and Google-only password guards.
+- `AuthEndpointsIntegrationTest`: runs against PostgreSQL and verifies registration, login, Google auth/linking, `/users/me`, password change, duplicate/common-password rejections, DTO validation, and Bucket4j rate limiting.
 
 ---
 
@@ -591,13 +671,22 @@ curl -X POST http://localhost:5000/api/v1/auth/login \
   }'
 ```
 
-3. **Fetch Authenticated Profile** (`GET /api/v1/users/me`):
+3. **Google Login / Signup** (`POST /api/v1/auth/google`):
+```bash
+curl -X POST http://localhost:5000/api/v1/auth/google \
+  -H "Content-Type: application/json" \
+  -d '{
+    "idToken": "<GOOGLE_ID_TOKEN>"
+  }'
+```
+
+4. **Fetch Authenticated Profile** (`GET /api/v1/users/me`):
 ```bash
 curl http://localhost:5000/api/v1/users/me \
   -H "Authorization: Bearer <ACCESS_TOKEN>"
 ```
 
-4. **Create a Workspace** (`POST /api/v1/workspaces`):
+5. **Create a Workspace** (`POST /api/v1/workspaces`):
 ```bash
 curl -X POST http://localhost:5000/api/v1/workspaces \
   -H "Authorization: Bearer <ACCESS_TOKEN>" \
@@ -609,7 +698,7 @@ curl -X POST http://localhost:5000/api/v1/workspaces \
   }'
 ```
 
-5. **Upload a PDF Document** (`POST /api/v1/workspaces/{wsId}/documents`):
+6. **Upload a PDF Document** (`POST /api/v1/workspaces/{wsId}/documents`):
 ```bash
 curl -X POST http://localhost:5000/api/v1/workspaces/<WORKSPACE_ID>/documents \
   -H "Authorization: Bearer <ACCESS_TOKEN>" \
@@ -617,7 +706,7 @@ curl -X POST http://localhost:5000/api/v1/workspaces/<WORKSPACE_ID>/documents \
   -F "displayName=Attention Is All You Need"
 ```
 
-6. **Standardized Error Response Envelope (`ApiResponse`)**:
+7. **Standardized Error Response Envelope (`ApiResponse`)**:
 ```json
 {
   "success": false,
@@ -646,6 +735,7 @@ curl -X POST http://localhost:5000/api/v1/workspaces/<WORKSPACE_ID>/documents \
 | `app.jwt.secret` | `${JWT_SECRET:...}` | Base64-encoded HMAC secret for JJWT signing |
 | `app.jwt.access-ttl` | `15m` | Access token expiration duration |
 | `app.cors.allowed-origins` | `http://localhost:5173` | Allowed frontend origins for `/api/**` |
+| `app.google.client-id` | `${GOOGLE_CLIENT_ID:}` | Google OAuth Client ID (`aud` check for Google ID tokens) |
 | `app.storage.*` | Backblaze B2 (`us-east-005`) | S3-compatible endpoint, bucket, prefix & credentials |
 | `app.limits.*` | `25 MB` file / `500 MB` ws / `800` pages | Upload size, workspace quota & PDF page limits |
 | `app.embedding.batch-size` | `100` | Vector batch size per `VectorStore.add` call |
@@ -665,7 +755,7 @@ docker exec -it ai-research-postgres-1 psql -U vikas -d ai_research
 
 - [x] Domain hierarchy (`BaseEntity`, `AuditableEntity`, `SoftDeletable`) & `GlobalExceptionHandler`.
 - [x] Stateless JWT authentication (`JwtService`, `JwtAuthFilter`, `@CurrentUser`) & Bucket4j `RateLimitFilter`.
-- [x] Auth & user endpoints (`/register`, `/login`, `/change-password`, `/users/me`) + integration tests.
+- [x] Auth & user endpoints (`/register`, `/login`, `/google`, `/change-password`, `/users/me`) + unit, security & integration tests.
 - [x] Workspace CRUD module (`/api/v1/workspaces`) with soft delete & storage/chat counters.
 - [x] Document upload, validation (Tika + PDFBox + SHA-256), and Backblaze B2 S3 storage (`/api/v1/workspaces/*/documents`, `/api/v1/documents/*`).
 - [x] PDF text extraction (`PdfTextExtractor`), token-aware chunking (`PdfChunker` + `TokenCounter`), and `pgvector` embedding pipeline (`DocumentIngestionService`, `ChunkEmbeddingService`).
