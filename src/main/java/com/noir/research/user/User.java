@@ -14,7 +14,7 @@ import lombok.Setter;
 public class User extends AuditableEntity {
     @Column(nullable = false, unique = true)
     private String email;
-    @Column(nullable = false)
+    @Column(nullable = true)
     private String passwordHash;
     @Column(nullable = false, length = 120)
     private String fullName;
@@ -24,6 +24,11 @@ public class User extends AuditableEntity {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private UserStatus status = UserStatus.ACTIVE;
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private AuthProvider provider = AuthProvider.LOCAL;
+    @Column(name = "google_id", unique = true, length = 128)
+    private String googleId;
     @Column(nullable = false)
     private boolean emailVerified = false;
 
@@ -34,6 +39,19 @@ public class User extends AuditableEntity {
         user.setEmail(email);
         user.setPasswordHash(passwordHash);
         user.setFullName(fullName);
+        user.setProvider(AuthProvider.LOCAL);
+        return user;
+    }
+
+    public static User registerWithGoogle(String email,
+                                          String fullName,
+                                          String googleId) {
+        User user = new User();
+        user.setEmail(email);
+        user.setFullName(fullName);
+        user.setGoogleId(googleId);
+        user.setProvider(AuthProvider.GOOGLE);
+        user.setEmailVerified(true);
         return user;
     }
 }

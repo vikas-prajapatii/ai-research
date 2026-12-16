@@ -10,6 +10,7 @@ public record UserResponse(
         String email,
         String fullName,
         String role,
+        String provider,
         boolean emailVerified,
         Instant createdAt
 ) {
@@ -19,6 +20,7 @@ public record UserResponse(
                 user.getEmail(),
                 user.getFullName(),
                 user.getRole().name(),
+                user.getProvider().name(),
                 user.isEmailVerified(),
                 user.getCreatedAt()
         );

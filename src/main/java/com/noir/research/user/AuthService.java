@@ -2,9 +2,12 @@ package com.noir.research.user;
 
 import com.noir.research.common.ApiException;
 import com.noir.research.common.ErrorCode;
+import com.noir.research.security.GoogleIdTokenClaims;
+import com.noir.research.security.GoogleTokenVerifier;
 import com.noir.research.security.JwtService;
 import com.noir.research.user.dto.AuthResponse;
 import com.noir.research.user.dto.ChangePasswordRequest;
+import com.noir.research.user.dto.GoogleAuthRequest;
 import com.noir.research.user.dto.LoginRequest;
 import com.noir.research.user.dto.RegisterRequest;
 import com.noir.research.user.dto.UserResponse;
@@ -22,6 +25,7 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final GoogleTokenVerifier googleTokenVerifier;
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
@@ -48,7 +52,8 @@ public class AuthService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new BadCredentialsException("Invalid email or password"));
 
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        if (user.getPasswordHash() == null
+                || !passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             throw new BadCredentialsException("Invalid email or password");
         }
         if (user.getStatus() == UserStatus.SUSPEND) {
@@ -59,8 +64,42 @@ public class AuthService {
     }
 
     @Transactional
+    public AuthResponse authenticateWithGoogle(GoogleAuthRequest request) {
+        GoogleIdTokenClaims claims = googleTokenVerifier.verify(request.idToken());
+        if (!claims.emailVerified()) {
+            throw new ApiException(ErrorCode.UNAUTHORIZED, "Google account email is not verified");
+        }
+
+        User user = userRepository.findByGoogleId(claims.googleId())
+                .orElseGet(() -> userRepository.findByEmail(claims.email()).orElse(null));
+
+        if (user == null) {
+            user = userRepository.save(User.registerWithGoogle(
+                    claims.email(),
+                    claims.fullName(),
+                    claims.googleId()
+            ));
+        } else {
+            if (user.getStatus() == UserStatus.SUSPEND) {
+                throw new ApiException(ErrorCode.FORBIDDEN, "This account has been suspended");
+            }
+            if (user.getGoogleId() == null) {
+                user.setGoogleId(claims.googleId());
+                user.setEmailVerified(true);
+                user = userRepository.save(user);
+            }
+        }
+
+        return issueAccessToken(user);
+    }
+
+    @Transactional
     public void changePassword(UUID userId, ChangePasswordRequest request) {
         User user = userRepository.findById(userId).orElseThrow(() -> ApiException.notFound("User"));
+        if (user.getPasswordHash() == null) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED,
+                    "Password cannot be changed for Google-only accounts");
+        }
         if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
             throw new BadCredentialsException("Current password is incorrect");
         }

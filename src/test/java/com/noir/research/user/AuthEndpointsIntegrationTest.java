@@ -1,11 +1,16 @@
 package com.noir.research.user;
 
+import com.noir.research.common.ApiException;
+import com.noir.research.common.ErrorCode;
+import com.noir.research.security.GoogleIdTokenClaims;
+import com.noir.research.security.GoogleTokenVerifier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -17,6 +22,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -31,6 +37,9 @@ class AuthEndpointsIntegrationTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @MockitoBean
+    private GoogleTokenVerifier googleTokenVerifier;
 
     private MockMvc mockMvc;
 
@@ -240,5 +249,139 @@ class AuthEndpointsIntegrationTest {
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.error.code").value("RATE_LIMITED"));
+    }
+
+    @Test
+    void googleSignupLoginAndAccountLinkingFlowSucceeds() throws Exception {
+        String email = uniqueEmail();
+        String googleId = "google-sub-" + UUID.randomUUID();
+        String ip = "10.0.3." + Math.abs(UUID.randomUUID().hashCode() % 200 + 1);
+
+        when(googleTokenVerifier.verify("valid-google-token"))
+                .thenReturn(new GoogleIdTokenClaims(googleId, email, "Google User", true));
+
+        // 1. First-time Google signup creates account and returns JWT
+        MvcResult signupResult = mockMvc.perform(post("/api/v1/auth/google")
+                        .header("X-Forwarded-For", ip)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "idToken": "valid-google-token"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.data.user.email").value(email))
+                .andExpect(jsonPath("$.data.user.fullName").value("Google User"))
+                .andExpect(jsonPath("$.data.user.provider").value("GOOGLE"))
+                .andExpect(jsonPath("$.data.user.emailVerified").value(true))
+                .andReturn();
+
+        String googleJwt = objectMapper.readTree(signupResult.getResponse().getContentAsString())
+                .get("data").get("accessToken").asText();
+
+        // 2. Google-issued JWT works on protected /me endpoint
+        mockMvc.perform(get("/api/v1/users/me")
+                        .header("X-Forwarded-For", ip)
+                        .header("Authorization", "Bearer " + googleJwt))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.user.email").value(email))
+                .andExpect(jsonPath("$.data.user.provider").value("GOOGLE"));
+
+        // 3. Subsequent Google login reuses the same account
+        mockMvc.perform(post("/api/v1/auth/google")
+                        .header("X-Forwarded-For", ip)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "idToken": "valid-google-token"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.user.email").value(email));
+
+        // 4. Google-only account cannot log in with password or change password
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .header("X-Forwarded-For", ip)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "%s",
+                                  "password": "AnyPassword1!"
+                                }
+                                """.formatted(email)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("INVALID_CREDENTIALS"));
+
+        mockMvc.perform(post("/api/v1/auth/change-password")
+                        .header("X-Forwarded-For", ip)
+                        .header("Authorization", "Bearer " + googleJwt)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "currentPassword": "OldPassword1!",
+                                  "newPassword": "NewPassword1!"
+                                }
+                                """))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_FAILED"));
+
+        // 5. Unverified Google email and invalid Google token are rejected
+        when(googleTokenVerifier.verify("unverified-token"))
+                .thenReturn(new GoogleIdTokenClaims("sub-unverified", uniqueEmail(), "Unverified", false));
+        mockMvc.perform(post("/api/v1/auth/google")
+                        .header("X-Forwarded-For", ip)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "idToken": "unverified-token"
+                                }
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("UNAUTHORIZED"));
+
+        when(googleTokenVerifier.verify("bad-token"))
+                .thenThrow(new ApiException(ErrorCode.TOKEN_INVALID, "Invalid or expired Google ID token"));
+        mockMvc.perform(post("/api/v1/auth/google")
+                        .header("X-Forwarded-For", ip)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "idToken": "bad-token"
+                                }
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error.code").value("TOKEN_INVALID"));
+
+        // 6. Existing LOCAL user signing in with Google gets googleId linked
+        String localEmail = uniqueEmail();
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .header("X-Forwarded-For", "10.0.4.1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "email": "%s",
+                                  "password": "StrongPass1!",
+                                  "fullName": "Local User"
+                                }
+                                """.formatted(localEmail)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.user.emailVerified").value(false));
+
+        when(googleTokenVerifier.verify("link-token"))
+                .thenReturn(new GoogleIdTokenClaims("google-link-" + UUID.randomUUID(), localEmail, "Local User", true));
+
+        mockMvc.perform(post("/api/v1/auth/google")
+                        .header("X-Forwarded-For", ip)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "idToken": "link-token"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.user.email").value(localEmail))
+                .andExpect(jsonPath("$.data.user.emailVerified").value(true));
     }
 }

@@ -4,6 +4,7 @@ import com.noir.research.common.ApiResponse;
 import com.noir.research.security.CurrentUser;
 import com.noir.research.user.dto.AuthResponse;
 import com.noir.research.user.dto.ChangePasswordRequest;
+import com.noir.research.user.dto.GoogleAuthRequest;
 import com.noir.research.user.dto.LoginRequest;
 import com.noir.research.user.dto.RegisterRequest;
 import jakarta.validation.Valid;
@@ -31,6 +32,10 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(authService.login(request)));
+    }
+    @PostMapping("/google")
+    public ResponseEntity<ApiResponse<AuthResponse>> googleAuth(@Valid @RequestBody GoogleAuthRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(authService.authenticateWithGoogle(request)));
     }
     @PostMapping("/change-password")
     public ApiResponse<Void> changePassword(@CurrentUser UUID userId,
