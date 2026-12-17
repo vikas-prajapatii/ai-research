@@ -3,10 +3,20 @@ const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api/v1",
   timeout: 20000,
 });
+const PUBLIC_AUTH_URLS = new Set([
+  "/auth/login",
+  "/auth/register",
+  "/auth/google",
+  "/auth/verify-email",
+  "/auth/resend-otp",
+  "/auth/forgot-password",
+  "/auth/reset-password",
+]);
+
 export function setupApi(store) {
   api.interceptors.request.use((config) => {
     const token = store.getState().auth.accessToken;
-    if (token && !["/auth/login", "/auth/register"].includes(config.url))
+    if (token && !PUBLIC_AUTH_URLS.has(config.url))
       config.headers.Authorization = `Bearer ${token}`;
     return config;
   });

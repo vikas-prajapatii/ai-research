@@ -9,7 +9,7 @@ public record RegisterRequest(
         @Email
         String email,
         @NotBlank
-        @Size(min = 8, max = 12, message = "Password must be at least 10 characters")
+        @Size(min = 8, max = 72, message = "Password must be between 8 and 72 characters")
         String password,
         @NotBlank
         @Size(max = 120)

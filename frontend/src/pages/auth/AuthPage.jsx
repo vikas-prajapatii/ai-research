@@ -1,9 +1,10 @@
 import { AuthForm } from "./AuthForm";
 import { AuthStory } from "./AuthStory";
+import { GoogleAuthButton } from "./GoogleAuthButton";
 import { useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowLeft, Sparkles } from "lucide-react";
 import { toast } from "sonner";
@@ -40,6 +41,7 @@ export function AuthPage({ mode }) {
   const {
     register,
     handleSubmit,
+    control,
     setError,
     clearErrors,
     formState: { errors, isSubmitting: formSubmitting },
@@ -52,6 +54,7 @@ export function AuthPage({ mode }) {
       confirmPassword: "",
     },
   });
+  const passwordValue = useWatch({ control, name: "password", defaultValue: "" });
   const isSubmitting = authLoading || formSubmitting;
   const serverError =
     errors.root?.server?.message ||
@@ -76,6 +79,18 @@ export function AuthPage({ mode }) {
       if (!activeRef.current) return;
       if (!result?.accessToken || !result?.user)
         throw new Error("Invalid authentication response");
+      if (result.user.emailVerified === false) {
+        toast.success(
+          isRegister
+            ? "Account created! Enter the 6-digit OTP sent to your email."
+            : "Please verify your email with the OTP code to continue.",
+        );
+        navigate("/verify-email", {
+          replace: true,
+          state: { email: result.user.email },
+        });
+        return;
+      }
       toast.success(
         isRegister
           ? "Your account is ready. Welcome to Noir Research!"
@@ -149,7 +164,9 @@ export function AuthPage({ mode }) {
             register={register}
             errors={errors}
             serverError={serverError}
+            passwordValue={passwordValue}
           />
+          <GoogleAuthButton disabled={isSubmitting} />
           <p className={"auth-switch text-[12px] text-[#a1aec5] text-center mt-[23px] [&_>_a]:text-[#c2acff] [&_>_a]:font-medium [&_>_a]:ml-[5px] [&_>_a:hover]:underline"}>
             {isRegister ? "Already have an account?" : "New to Noir Research?"}{" "}
             <Link to={isRegister ? "/login" : "/register"}>

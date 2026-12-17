@@ -16,21 +16,43 @@ const AuthPage = lazy(() =>
     default: module.AuthPage,
   })),
 );
+const ForgotPasswordPage = lazy(() =>
+  import("@/pages/auth/ForgotPasswordPage").then((module) => ({
+    default: module.ForgotPasswordPage,
+  })),
+);
+const ResetPasswordPage = lazy(() =>
+  import("@/pages/auth/ResetPasswordPage").then((module) => ({
+    default: module.ResetPasswordPage,
+  })),
+);
+const VerifyEmailPage = lazy(() =>
+  import("@/pages/auth/VerifyEmailPage").then((module) => ({
+    default: module.VerifyEmailPage,
+  })),
+);
 const Dashboard = lazy(() =>
   import("@/pages/research/dashboard/Dashboard").then((module) => ({
     default: module.Dashboard,
   })),
 );
 function ProtectedRoute() {
-  const authenticated = useSelector((state) => Boolean(state.auth.accessToken && state.auth.user?.id));
-  return authenticated ? <Outlet /> : <Navigate to="/login" replace />;
+  const { accessToken, user } = useSelector((state) => state.auth);
+  const authenticated = Boolean(accessToken && user?.id);
+  if (!authenticated) return <Navigate to="/login" replace />;
+  if (user?.emailVerified === false) return <Navigate to="/verify-email" replace />;
+  return <Outlet />;
 }
 function GuestRoute() {
   const authenticated = useSelector((state) => Boolean(state.auth.accessToken && state.auth.user?.id));
   return authenticated ? <Navigate to="/" replace /> : <Outlet />;
 }
 function HomeRoute() {
-  const authenticated = useSelector((state) => Boolean(state.auth.accessToken && state.auth.user?.id));
+  const { accessToken, user } = useSelector((state) => state.auth);
+  const authenticated = Boolean(accessToken && user?.id);
+  if (authenticated && user?.emailVerified === false) {
+    return <Navigate to="/verify-email" replace />;
+  }
   return authenticated ? <Dashboard /> : <App />;
 }
 function RouteEffects() {
@@ -42,6 +64,9 @@ function RouteEffects() {
       "/": authenticated ? "Your research workspace" : "Less searching. More understanding.",
       "/register": "Create your account",
       "/login": "Login",
+      "/verify-email": "Verify your email",
+      "/forgot-password": "Forgot password",
+      "/reset-password": "Reset password",
       "/welcome": "Welcome",
       "/app": "Your research workspace",
     };
@@ -74,7 +99,10 @@ export function AppRouter() {
               path="/login"
               element={<AuthPage key="login" mode="login" />}
             />
+            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
           </Route>
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
           <Route element={<ProtectedRoute />}>
             <Route path="/welcome" element={<Navigate to="/" replace />} />
             <Route path="/app" element={<Navigate to="/" replace />} />

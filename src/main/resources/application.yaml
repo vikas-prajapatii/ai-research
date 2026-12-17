@@ -1,6 +1,8 @@
 server:
   port: 5000
 spring:
+  config:
+    import: optional:file:.env[.properties]
   application:
     name: ai-research
   datasource:
@@ -30,6 +32,17 @@ spring:
         index-type: hnsw
         distance-type: cosine-distance
         initialize-schema: true
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
 
 app:
   jwt:
@@ -64,3 +77,6 @@ app:
     top-k: 12
     max-top-k: 30
     similarity-threshold: 0.35
+  mail:
+    from: ${MAIL_FROM:${MAIL_USERNAME:no-reply@noir-research.local}}
+    frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:5173}

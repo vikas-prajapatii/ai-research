@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { Link } from "react-router-dom";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -69,12 +69,14 @@ export default function ProfilePage() {
   const {
     register,
     handleSubmit,
+    control,
     reset,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(passwordSchema),
     defaultValues: { currentPassword: "", newPassword: "", confirmation: "" },
   });
+  const newPasswordValue = useWatch({ control, name: "newPassword", defaultValue: "" });
   useEffect(() => {
     dispatch(clearPasswordError());
     const task = dispatch(fetchCurrentUser());
@@ -217,6 +219,8 @@ export default function ProfilePage() {
                     autoComplete="new-password"
                     registration={register("newPassword")}
                     error={errors.newPassword}
+                    showStrength
+                    strengthValue={newPasswordValue}
                     hint="Use 10–72 characters."
                     disabled={passwordChanging}
                   />

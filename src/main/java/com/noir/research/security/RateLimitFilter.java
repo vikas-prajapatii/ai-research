@@ -67,6 +67,18 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (matches(method, path, HttpMethod.POST, API_PREFIX + "/auth/google")) {
             return new Limit("google_auth", 10, Duration.ofMinutes(1));
         }
+        if (matches(method, path, HttpMethod.POST, API_PREFIX + "/auth/verify-email")) {
+            return new Limit("verify_email", 10, Duration.ofMinutes(1));
+        }
+        if (matches(method, path, HttpMethod.POST, API_PREFIX + "/auth/resend-otp")) {
+            return new Limit("resend_otp", 3, Duration.ofMinutes(1));
+        }
+        if (matches(method, path, HttpMethod.POST, API_PREFIX + "/auth/forgot-password")) {
+            return new Limit("forgot_password", 5, Duration.ofMinutes(1));
+        }
+        if (matches(method, path, HttpMethod.POST, API_PREFIX + "/auth/reset-password")) {
+            return new Limit("reset_password", 5, Duration.ofMinutes(1));
+        }
         if (matches(method, path, HttpMethod.POST, API_PREFIX + "/workspaces/*/documents")) {
             return new Limit("upload", 20, Duration.ofHours(1));
         }

@@ -1,5 +1,5 @@
 import { createSlice } from "@reduxjs/toolkit";
-import { loginUser, registerUser, fetchCurrentUser, changePassword } from "./authThunk";
+import { loginUser, registerUser, googleAuth, fetchCurrentUser, changePassword, verifyEmailOtp } from "./authThunk";
 const initialState = {
   accessToken: null,
   user: null,
@@ -81,6 +81,23 @@ const slice = createSlice({
         state.error = action.meta.aborted ? null : action.payload;
       });
     builder
+      .addCase(googleAuth.pending, (state, action) => {
+        state.isLoading = true;
+        state.error = null;
+        state.requestId = action.meta.requestId;
+      })
+      .addCase(googleAuth.fulfilled, (state, action) => {
+        if (state.requestId !== action.meta.requestId) return;
+        state.isLoading = false;
+        state.accessToken = action.payload.accessToken;
+        state.user = action.payload.user;
+      })
+      .addCase(googleAuth.rejected, (state, action) => {
+        if (state.requestId !== action.meta.requestId) return;
+        state.isLoading = false;
+        state.error = action.meta.aborted ? null : action.payload;
+      });
+    builder
       .addCase(fetchCurrentUser.pending, (state, action) => {
         state.profileLoading = true;
         state.profileError = null;
@@ -97,6 +114,10 @@ const slice = createSlice({
         state.profileLoading = false;
         state.profileError = action.meta.aborted ? null : action.payload;
       });
+    builder.addCase(verifyEmailOtp.fulfilled, (state, action) => {
+      if (action.payload?.accessToken) state.accessToken = action.payload.accessToken;
+      if (action.payload?.user) state.user = action.payload.user;
+    });
   },
 });
 export const { setCredentials, clearCredentials, clearAuthError, clearPasswordError } =

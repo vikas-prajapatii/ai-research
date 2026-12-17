@@ -3,6 +3,7 @@ package com.noir.research.user;
 import com.noir.research.common.ApiException;
 import com.noir.research.common.ErrorCode;
 import com.noir.research.config.GoogleProperties;
+import com.noir.research.config.MailProperties;
 import com.noir.research.security.GoogleIdTokenClaims;
 import com.noir.research.security.GoogleIdTokenVerifierImpl;
 import com.noir.research.security.GoogleTokenVerifier;
@@ -34,6 +35,12 @@ class GoogleAuthUnitTest {
     @Mock
     private UserRepository userRepository;
     @Mock
+    private EmailOtpRepository emailOtpRepository;
+    @Mock
+    private PasswordResetTokenRepository passwordResetTokenRepository;
+    @Mock
+    private EmailService emailService;
+    @Mock
     private PasswordEncoder passwordEncoder;
     @Mock
     private JwtService jwtService;
@@ -44,7 +51,16 @@ class GoogleAuthUnitTest {
 
     @BeforeEach
     void setUp() {
-        authService = new AuthService(userRepository, passwordEncoder, jwtService, googleTokenVerifier);
+        authService = new AuthService(
+                userRepository,
+                emailOtpRepository,
+                passwordResetTokenRepository,
+                emailService,
+                new MailProperties("no-reply@noir.local", "http://localhost:5173"),
+                passwordEncoder,
+                jwtService,
+                googleTokenVerifier
+        );
     }
 
     @Test

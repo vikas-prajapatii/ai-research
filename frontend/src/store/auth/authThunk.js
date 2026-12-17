@@ -36,6 +36,23 @@ export const loginUser = createAsyncThunk(
   },
 );
 
+export const googleAuth = createAsyncThunk(
+  "auth/googleAuth",
+  async (body, { signal, rejectWithValue }) => {
+    try {
+      const { data } = await api.post("/auth/google", body, { signal });
+      if (!signal.aborted && data.data?.accessToken) {
+        try {
+          localStorage.setItem("accessToken", data.data.accessToken);
+        } catch { /* Keep login usable when browser storage is blocked. */ }
+      }
+      return data.data;
+    } catch (error) {
+      return rejectWithValue(errorPayload(error));
+    }
+  },
+);
+
 export const fetchCurrentUser = createAsyncThunk(
   "auth/fetchCurrentUser",
   async (_, { signal, rejectWithValue, dispatch, getState }) => {
@@ -78,6 +95,59 @@ export const changePassword = createAsyncThunk(
       const failure = errorPayload(error);
       if (failure.data?.error?.code === "INVALID_CREDENTIALS") failure.message = "Your current password is incorrect.";
       return rejectWithValue(failure);
+    }
+  },
+);
+
+export const verifyEmailOtp = createAsyncThunk(
+  "auth/verifyEmailOtp",
+  async (body, { signal, rejectWithValue }) => {
+    try {
+      const { data } = await api.post("/auth/verify-email", body, { signal });
+      if (!signal.aborted && data.data?.accessToken) {
+        try {
+          localStorage.setItem("accessToken", data.data.accessToken);
+        } catch { /* Keep login usable when browser storage is blocked. */ }
+      }
+      return data.data;
+    } catch (error) {
+      return rejectWithValue(errorPayload(error));
+    }
+  },
+);
+
+export const resendVerificationOtp = createAsyncThunk(
+  "auth/resendVerificationOtp",
+  async (body, { signal, rejectWithValue }) => {
+    try {
+      const { data } = await api.post("/auth/resend-otp", body, { signal });
+      return data.data;
+    } catch (error) {
+      return rejectWithValue(errorPayload(error));
+    }
+  },
+);
+
+export const forgotPassword = createAsyncThunk(
+  "auth/forgotPassword",
+  async (body, { signal, rejectWithValue }) => {
+    try {
+      const { data } = await api.post("/auth/forgot-password", body, { signal });
+      return data.data;
+    } catch (error) {
+      return rejectWithValue(errorPayload(error));
+    }
+  },
+);
+
+export const resetPassword = createAsyncThunk(
+  "auth/resetPassword",
+  async (body, { signal, rejectWithValue }) => {
+    try {
+      const { data } = await api.post("/auth/reset-password", body, { signal });
+      return data.data;
+    } catch (error) {
+      return rejectWithValue(errorPayload(error));
     }
   },
 );

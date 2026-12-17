@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { PasswordField } from "./PasswordField";
 import { ArrowRight, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ export function AuthForm({
   register,
   errors,
   serverError,
+  passwordValue = "",
 }) {
   return (
     <form
@@ -60,12 +62,24 @@ export function AuthForm({
       <PasswordField
         id="password"
         label="Password"
+        labelAction={
+          !isRegister ? (
+            <Link
+              to="/forgot-password"
+              className="text-[11px] font-medium text-[#c2acff] hover:underline"
+            >
+              Forgot password?
+            </Link>
+          ) : null
+        }
         registration={register("password")}
         error={errors.password}
         autoComplete={isRegister ? "new-password" : "current-password"}
+        showStrength={isRegister}
+        strengthValue={passwordValue}
         hint={
           isRegister
-            ? "Use 10â€“72 characters. Avoid common passwords."
+            ? "Use 10–72 characters. Avoid common passwords."
             : undefined
         }
         disabled={isSubmitting}

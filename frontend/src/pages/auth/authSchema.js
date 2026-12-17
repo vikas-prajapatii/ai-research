@@ -27,6 +27,27 @@ export const loginSchema = z.object({
   email,
   password: z.string().min(1, "Enter your password."),
 });
+export const forgotPasswordSchema = z.object({
+  email,
+});
+export const resetPasswordSchema = z
+  .object({
+    newPassword: z
+      .string()
+      .min(10, "Use at least 10 characters.")
+      .max(72, "Use no more than 72 characters."),
+    confirmPassword: z.string().min(1, "Confirm your new password."),
+  })
+  .refine((values) => values.newPassword === values.confirmPassword, {
+    path: ["confirmPassword"],
+    message: "Your passwords do not match.",
+  });
+export const verifyOtpSchema = z.object({
+  otp: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "Enter the 6-digit verification code."),
+});
 export function getAuthError(error) {
   if (error?.status === "FETCH_ERROR")
     return "We couldn’t connect. Check your connection and make sure the research server is running.";

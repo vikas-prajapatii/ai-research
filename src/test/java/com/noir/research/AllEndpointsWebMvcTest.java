@@ -212,6 +212,46 @@ class AllEndpointsWebMvcTest {
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
+
+        when(authService.verifyEmail(any())).thenReturn(auth);
+        mockMvc.perform(post("/api/v1/auth/verify-email")
+                        .header("X-Forwarded-For", "192.168.10.4")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"vikas@example.com","otp":"123456"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.accessToken").value("jwt-token"));
+
+        doNothing().when(authService).resendVerificationOtp(any());
+        mockMvc.perform(post("/api/v1/auth/resend-otp")
+                        .header("X-Forwarded-For", "192.168.10.5")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"vikas@example.com"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.message").isNotEmpty());
+
+        doNothing().when(authService).forgotPassword(any());
+        mockMvc.perform(post("/api/v1/auth/forgot-password")
+                        .header("X-Forwarded-For", "192.168.10.6")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"vikas@example.com"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.message").isNotEmpty());
+
+        doNothing().when(authService).resetPassword(any());
+        mockMvc.perform(post("/api/v1/auth/reset-password")
+                        .header("X-Forwarded-For", "192.168.10.7")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"token":"reset-token-123","newPassword":"StrongNewPass1!"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.message").isNotEmpty());
     }
 
     @Test
