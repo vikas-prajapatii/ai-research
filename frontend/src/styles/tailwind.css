@@ -1,0 +1,21 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@theme inline {
+  --color-background: #080b14;
+  --color-foreground: #f1f5ff;
+  --color-primary: #8b5cf6;
+  --color-primary-foreground: #ffffff;
+  --color-secondary: #192238;
+  --color-secondary-foreground: #e2e8f0;
+  --color-muted: #111827;
+  --color-muted-foreground: #a1aec5;
+  --color-accent: #202b42;
+  --color-accent-foreground: #ffffff;
+  --color-destructive: #fb7185;
+  --color-border: #243047;
+  --color-input: #243047;
+  --color-ring: #a78bfa;
+  --radius-md: 0.625rem;
+  --radius-sm: 0.375rem;
+}

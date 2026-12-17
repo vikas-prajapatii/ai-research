@@ -17,19 +17,19 @@ spring:
           time_zone: UTC
   ai:
     openai:
-      api-key: ${OPEN_API_KEY:test-key}
+      api-key: ${OPEN_API_KEY}
       chat:
         options:
           model: gpt-4o-mini
           temperature: 0.1
       embedding:
         model: text-embedding-3-small
-      vectorstore:
-        pgvector:
-          dimensions: 1536
-          index-type: hnsw
-          distance-type: cosine-distance
-          initialize-schema: true
+    vectorstore:
+      pgvector:
+        dimensions: 1536
+        index-type: hnsw
+        distance-type: cosine-distance
+        initialize-schema: true
 
 app:
   jwt:

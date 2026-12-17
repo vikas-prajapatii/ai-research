@@ -2,6 +2,7 @@ package com.noir.research.document;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import java.util.UUID;
@@ -13,6 +14,7 @@ public class DocumentIngestionService {
 
     private final DocumentIngestionSteps steps;
 
+    @Async
     public void ingest(UUID documentId, UUID workspaceId) {
         try {
             if (!steps.extract(documentId, workspaceId)) {

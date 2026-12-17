@@ -13,6 +13,7 @@ import com.noir.research.document.storage.StorageKeyFactory;
 import com.noir.research.document.storage.StorageService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.ByteArrayInputStream;
@@ -35,7 +36,7 @@ class DocumentIngestionSteps {
     private final Chunker chunker;
     private final ChunkEmbeddingService chunkEmbeddingService;
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean extract(UUID documentId, UUID workspaceId) throws Exception {
         Document document = documentRepository
                 .findByIdAndDeletedAtIsNull(documentId).orElse(null);
@@ -71,7 +72,7 @@ class DocumentIngestionSteps {
         return true;
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void chunk(UUID documentId) {
         Document document = documentRepository.findByIdAndDeletedAtIsNull(documentId).orElse(null);
         if (document == null) {
@@ -105,7 +106,7 @@ class DocumentIngestionSteps {
         chunkEmbeddingService.deleteDocument(documentId);
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void markReady(UUID documentId) {
         documentRepository.findByIdAndDeletedAtIsNull(documentId).ifPresent(document -> {
             document.setStatus(DocumentStatus.READY);
@@ -113,7 +114,7 @@ class DocumentIngestionSteps {
         });
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void markFailed(UUID documentId, Exception error, String fallbackCode, String fallbackMessage) {
         documentRepository.findByIdAndDeletedAtIsNull(documentId).ifPresent(document -> {
             String code = error instanceof ApiException apiEx ? apiEx.getCode().name() : fallbackCode;

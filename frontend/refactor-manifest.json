@@ -1,0 +1,272 @@
+[
+  {
+    "path": "src/app/AppRouter.jsx",
+    "before": "1064263e7a9cab00f68020c63ff921e51ad6871047bf0412f0d2529404fc1e98",
+    "after": "57f4ce74525bb57f4b51d5270e18f6755ce0ea0135626d980fd38e707e6bb46b"
+  },
+  {
+    "path": "src/App.jsx",
+    "before": "15a27596753ff78aebf1de286ccced5a5d67a49602a26cdacd9fd5cbcbb7247c",
+    "after": null
+  },
+  {
+    "path": "src/features/auth/auth.test.js",
+    "before": "7b627b94cc37417b055aadd13d848937873fc916ccaacca8422c7cb09b962568",
+    "after": null
+  },
+  {
+    "path": "src/features/auth/AuthPage.jsx",
+    "before": "97f76c9fcbdd254f2ac7bc700f69c8f6e2417a49ca3092fcf14d1cd9e5ee248c",
+    "after": null
+  },
+  {
+    "path": "src/features/auth/authSchema.js",
+    "before": "dff58cec9a234c4e06124d3c59ad3f10314ee3a0619c4b61a5feb3ed0ac978ff",
+    "after": null
+  },
+  {
+    "path": "src/features/research/Conversation.jsx",
+    "before": "2213df596d443857503851d8463812c401295d653510c546addfcac4f6ce15d9",
+    "after": null
+  },
+  {
+    "path": "src/features/research/CreateDialog.jsx",
+    "before": "956b26b49c9e3ce746627e62f38ba9849f496bc524ac650ffeff902fb8bc2ecc",
+    "after": null
+  },
+  {
+    "path": "src/features/research/Dashboard.jsx",
+    "before": "73208413920744eda88273e355c6a905ca09aa7941f8bebd6fa95b8765e2a225",
+    "after": null
+  },
+  {
+    "path": "src/features/research/DocumentsDialog.jsx",
+    "before": "0f525d43f20b5f2d72eeecea929380f95eef9a98ee63189812309b68224e3c5e",
+    "after": null
+  },
+  {
+    "path": "src/features/research/research.integration.test.js",
+    "before": "ef103da2f8709487a441701808bd852845d4192050fcb82f22d621f475280647",
+    "after": null
+  },
+  {
+    "path": "src/features/research/research.test.js",
+    "before": "f872a04433beeb32708f8a6254f975f5acb6187415ed8052204b453f3c7c2a81",
+    "after": null
+  },
+  {
+    "path": "src/features/research/researchHelpers.js",
+    "before": "a9dfe4e7c47536ca61e770abf20f41951efef49676bbff897015d2f92a1ee308",
+    "after": null
+  },
+  {
+    "path": "src/features/research/SourceDialog.jsx",
+    "before": "36db90a4588d0b178c6bda14a11041723e9fd4ede821c8243806c7cb039d2d27",
+    "after": null
+  },
+  {
+    "path": "src/features/research/Status.jsx",
+    "before": "23cf2803fd28c3eb97e1cac8d3abb95aa679bd515a3c9d2e4f4a9dd29af56f7a",
+    "after": null
+  },
+  {
+    "path": "src/pages/auth/auth.test.js",
+    "before": null,
+    "after": "7b627b94cc37417b055aadd13d848937873fc916ccaacca8422c7cb09b962568"
+  },
+  {
+    "path": "src/pages/auth/AuthForm.jsx",
+    "before": null,
+    "after": "74a4fe28ae549d1cdd14a19223148af9a507730a46cadd09cb9c8ee3c589990a"
+  },
+  {
+    "path": "src/pages/auth/AuthPage.jsx",
+    "before": null,
+    "after": "5fc4522ec300bd4906b6ab0a61c2434c322e995f17353c2e947d6674768e91cf"
+  },
+  {
+    "path": "src/pages/auth/authSchema.js",
+    "before": null,
+    "after": "dff58cec9a234c4e06124d3c59ad3f10314ee3a0619c4b61a5feb3ed0ac978ff"
+  },
+  {
+    "path": "src/pages/auth/AuthStory.jsx",
+    "before": null,
+    "after": "4839abd39dde3b2bb7f5085f32e562b5e9ca3f95dd7c915c7df74fc9710311dd"
+  },
+  {
+    "path": "src/pages/auth/PasswordField.jsx",
+    "before": null,
+    "after": "5bc93fb7b8942882ed3a8e5f641ad592e83792b51bae9ffbb8f3871ef57c9f1b"
+  },
+  {
+    "path": "src/pages/home/Arrow.jsx",
+    "before": null,
+    "after": "04a20ba80277d44cb017f24eb8d492901725b0a07a8dbc4f44fa59c325ef459c"
+  },
+  {
+    "path": "src/pages/home/HomeClosing.jsx",
+    "before": null,
+    "after": "1d3b1aabfeb73c8cfa57ab9a5a23a9c020ff2a67f7daebd9285d4a8d8c4757ed"
+  },
+  {
+    "path": "src/pages/home/HomeFeatures.jsx",
+    "before": null,
+    "after": "e59a89636200bc7be84c01e4b3f356ab5f5e2cfb1f63e0dacf57f4de6708417c"
+  },
+  {
+    "path": "src/pages/home/HomeHero.jsx",
+    "before": null,
+    "after": "0226e1b76934c46a80b9948cefc179eca6eb6450f69c99878c85f469af269cb3"
+  },
+  {
+    "path": "src/pages/home/HomePage.jsx",
+    "before": null,
+    "after": "a2fe7ec3fced1304df535d529b8521c9560504e6de83fcffdbb1e8e5eae4c802"
+  },
+  {
+    "path": "src/pages/home/Logo.jsx",
+    "before": null,
+    "after": "12c1dee2d654119a4a344619d7ded3dd8fd83476d42f50aa585a6d5a6eccba22"
+  },
+  {
+    "path": "src/pages/home/ResearchDemo.jsx",
+    "before": null,
+    "after": "83dbbf7ea69a7782d6b99ac26705670b4145540c9364577f641f418df2047ea1"
+  },
+  {
+    "path": "src/pages/home/ResearchFaq.jsx",
+    "before": null,
+    "after": "006db13ce5a2fc7103b981565366fd500aeeca2b98f60580cff3d5a798f34745"
+  },
+  {
+    "path": "src/pages/home/ResearchWorkflow.jsx",
+    "before": null,
+    "after": "f89ddf5bfb88499ff909eb4b462ff698f170b1d22124dd9fbbf2914ea0f5973b"
+  },
+  {
+    "path": "src/pages/research/conversation/AttachedDocuments.jsx",
+    "before": null,
+    "after": "b3a675e8c5b26cfe2f4d5536fa696656018451e8711ff1e5965e010ca51856eb"
+  },
+  {
+    "path": "src/pages/research/conversation/ChatMessage.jsx",
+    "before": null,
+    "after": "9917da25587dd9aaa2273bcd4911454375a17371aaa3db38d09b0cda3deaffd7"
+  },
+  {
+    "path": "src/pages/research/conversation/Conversation.jsx",
+    "before": null,
+    "after": "be708bbe4fccf03d1a2895c38308a651cb4ba8d200d240b354f50ac5c55b8ebc"
+  },
+  {
+    "path": "src/pages/research/conversation/ConversationEmpty.jsx",
+    "before": null,
+    "after": "10ad26d06b114f8dd875a68f4d2c850edd478ef2c6df188677223edb592ab3a4"
+  },
+  {
+    "path": "src/pages/research/conversation/ConversationToolbar.jsx",
+    "before": null,
+    "after": "0cc68c6ee3db9553b8ce3a486209d01ed520ada34eddacd554a73f186a650933"
+  },
+  {
+    "path": "src/pages/research/conversation/MessageHistory.jsx",
+    "before": null,
+    "after": "dbd74cd04346fdb32b574a8ca849060206f68205b1340c60b4f13c897bb203aa"
+  },
+  {
+    "path": "src/pages/research/conversation/QuestionComposer.jsx",
+    "before": null,
+    "after": "2a698b90ad42baccae24e6973d0f4c0bd67c58096043faa8dc621c2e70391d1d"
+  },
+  {
+    "path": "src/pages/research/dashboard/ChatList.jsx",
+    "before": null,
+    "after": "4211bf1ff8b753c7295aea19db04d5d19eaa9e9b152f6d7c96a763ea57cee18d"
+  },
+  {
+    "path": "src/pages/research/dashboard/CreateDialog.jsx",
+    "before": null,
+    "after": "9607641b6bbc798e019f57604f57c1e7e14c4118376b712378c56a75151fa61c"
+  },
+  {
+    "path": "src/pages/research/dashboard/Dashboard.jsx",
+    "before": null,
+    "after": "2c47e662f10578b91cabbb7e90cdcfd8f5879d29562c1b5a26edde96ae549f36"
+  },
+  {
+    "path": "src/pages/research/dashboard/ResearchContent.jsx",
+    "before": null,
+    "after": "e3091d62a1a9db83783585693d00f34089e6a0bb4b8d7164d305afce9e79fd50"
+  },
+  {
+    "path": "src/pages/research/dashboard/ResearchHeader.jsx",
+    "before": null,
+    "after": "e6f143b5c322f108d5c288e3238c93af9eafd6788dd0e82db98315bd0c448e1a"
+  },
+  {
+    "path": "src/pages/research/dashboard/ResearchOverview.jsx",
+    "before": null,
+    "after": "6f973c396f1f9a4d1f50b4f6cdb6d2740616eecb1a26a95bb09313750cc91f76"
+  },
+  {
+    "path": "src/pages/research/dashboard/ResearchSidebar.jsx",
+    "before": null,
+    "after": "fefa860be25f13bc3b931aa683c7a88d6220b8f5947cd81201eaa4885ec35f17"
+  },
+  {
+    "path": "src/pages/research/dashboard/WorkspaceList.jsx",
+    "before": null,
+    "after": "e093fd68ea3a024fe8258a3edafa37dec7537c5829917c77f7a63665ba0e660f"
+  },
+  {
+    "path": "src/pages/research/documents/DeleteDocumentConfirmation.jsx",
+    "before": null,
+    "after": "64d98fb170c5c09f7f54346a2d172f741d40aa6c192f791927f39d89cf4706bf"
+  },
+  {
+    "path": "src/pages/research/documents/DocumentCard.jsx",
+    "before": null,
+    "after": "e802ead0697bb2b5060a1e09adab1a214be4be5a789eea4fc366086cff81c0c7"
+  },
+  {
+    "path": "src/pages/research/documents/DocumentFilters.jsx",
+    "before": null,
+    "after": "7c398f95e04efe8ff84cb0ab1c2628417fca7b62c5b0ca114931ceb4c5ec0ca3"
+  },
+  {
+    "path": "src/pages/research/documents/DocumentsDialog.jsx",
+    "before": null,
+    "after": "6723c132af16c4ba0f4bb7bc019c4f867057acee441fb3da7458dbfff0320516"
+  },
+  {
+    "path": "src/pages/research/research.integration.test.js",
+    "before": null,
+    "after": "ef103da2f8709487a441701808bd852845d4192050fcb82f22d621f475280647"
+  },
+  {
+    "path": "src/pages/research/research.test.js",
+    "before": null,
+    "after": "b2dde8239250fd0bcaba4b53f709babc1de13335cd865a43dec05ebe86d57eda"
+  },
+  {
+    "path": "src/pages/research/researchHelpers.js",
+    "before": null,
+    "after": "a9dfe4e7c47536ca61e770abf20f41951efef49676bbff897015d2f92a1ee308"
+  },
+  {
+    "path": "src/pages/research/shared/SourceDialog.jsx",
+    "before": null,
+    "after": "58860cbac96a54bc421a0c7c4dd9becca7782373462fe5e8da9933d01a60e5d1"
+  },
+  {
+    "path": "src/pages/research/shared/Status.jsx",
+    "before": null,
+    "after": "61e5c17614f9adf98a30e351d433ce7ca2157d5788e1a8ffc09330e9ccb63012"
+  },
+  {
+    "path": "README.md",
+    "before": "36d615c732b96d4eb5235133a073770938b5a0ad5670c5ee23b5220acb678d94",
+    "after": "43624f8cb66f431163d2a4dcb1813b92297f14f1aeac5fa373b1525647b18928"
+  }
+]
