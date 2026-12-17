@@ -1,4 +1,5 @@
 package com.noir.research.document;
+import com.noir.research.chat.ChatDocumentRepository;
 import com.noir.research.ai.embed.ChunkEmbeddingService;
 import com.noir.research.ai.chunk.DocumentChunkRepository;
 import com.noir.research.common.ApiException;
@@ -39,7 +40,7 @@ public class DocumentService {
     private final StorageProperties storageProperties;
     private final LimitsProperties limitsProperties;
     private final DocumentIngestionService documentIngestionService;
-//    private final ChatDocumentRepository chatDocumentRepository;
+    private final ChatDocumentRepository chatDocumentRepository;
     private final DocumentChunkRepository documentChunkRepository;
     private final ChunkEmbeddingService chunkEmbeddingService;
 
@@ -151,7 +152,7 @@ public class DocumentService {
         Document doc = get(documentId, ownerId);
         doc.softDelete();
         documentRepository.save(doc);
-//        chatDocumentRepository.deleteAllByDocumentId(documentId);
+        chatDocumentRepository.deleteAllByDocumentId(documentId);
         documentChunkRepository.deleteByDocumentId(documentId);
         workspaceService.adjustCounters(doc.getWorkspace().getId(), -1, -doc.getSizeBytes());
         deleteVectorsAfterCommit(documentId);

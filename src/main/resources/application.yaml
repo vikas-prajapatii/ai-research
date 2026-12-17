@@ -60,3 +60,7 @@ app:
     history-budget: 4000
     min-evidence-score: 0.35
     encoding: CL100K_BASE
+  retrieval:
+    top-k: 12
+    max-top-k: 30
+    similarity-threshold: 0.35
