@@ -130,7 +130,7 @@ export function AuthPage({ mode }) {
         <Link className={"brand flex items-center gap-[5px] text-[23px] tracking-[-1px] font-bold whitespace-nowrap max-[420px]:text-[21px]"} to="/">
           <Sparkles className={"auth-logo text-[#a78bfa]"} size={27} />
           <span>
-            noir<span className={"brand-light font-normal"}>research</span>
+            Noir <span className={"brand-light font-normal"}>Ask</span>
           </span>
         </Link>
         <Link className={"back-link flex items-center gap-[8px] text-[#a1aec5] text-[12px] [&:hover]:text-[#f1f5ff] max-[760px]:text-[10px] max-[380px]:text-[9px] max-[380px]:gap-[4px]"} to="/">

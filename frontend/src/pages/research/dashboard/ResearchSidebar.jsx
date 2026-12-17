@@ -39,7 +39,7 @@ export function ResearchSidebar({
         <Link to="/" className={"brand flex items-center gap-[5px] text-[23px] tracking-[-1px] font-bold whitespace-nowrap max-[420px]:text-[21px]"}>
           <Sparkles size={25} />
           <span>
-            noir<span className={"brand-light font-normal"}>research</span>
+            Noir <span className={"brand-light font-normal"}>Ask</span>
           </span>
         </Link>
         <button

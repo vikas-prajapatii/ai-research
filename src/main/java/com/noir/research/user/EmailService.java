@@ -167,7 +167,7 @@ public class EmailService {
                           <tr>
                             <td style="padding:26px 32px;border-bottom:1px solid #243047;background:linear-gradient(135deg,#191834 0%%,#111827 70%%);">
                               <div style="font-size:20px;font-weight:700;letter-spacing:-0.5px;color:#ffffff;">
-                                <span style="color:#a78bfa;">&#10022;</span> noir<span style="font-weight:400;color:#cbd5e1;">research</span>
+                                <span style="color:#a78bfa;">&#10022;</span> Noir <span style="font-weight:400;color:#cbd5e1;">Ask</span>
                               </div>
                             </td>
                           </tr>

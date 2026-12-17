@@ -126,7 +126,7 @@ export default function ProfilePage() {
           className="flex items-center gap-2 text-lg font-semibold tracking-tight"
         >
           <Sparkles className="text-violet-400" size={24} />
-          noir<span className="font-normal">research</span>
+          Noir <span className="font-normal">Ask</span>
         </Link>
         <Link
           to="/app"

@@ -4,7 +4,7 @@ export function Logo() {
       <span className={"brand-symbol text-[39px] text-[#426950] mr-[6px] leading-[1]"} aria-hidden="true">
         ✳
       </span>{" "}
-      noir<span className={"brand-light font-normal"}>research</span>
+      Noir <span className={"brand-light font-normal"}>Ask</span>
     </a>
   );
 }

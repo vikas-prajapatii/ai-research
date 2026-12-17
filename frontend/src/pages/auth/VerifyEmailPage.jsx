@@ -88,7 +88,7 @@ export function VerifyEmailPage() {
       <header className="max-w-[1280px] m-auto min-h-[96px] p-[24px_48px] flex items-center justify-between gap-[20px] max-[760px]:px-[24px]">
         <Link className="flex items-center gap-[10px] text-[23px] tracking-[-1px] font-bold whitespace-nowrap" to="/">
           <Sparkles className="text-[#a78bfa]" size={26} />
-          <span>noir<span className="font-normal">research</span></span>
+          <span>Noir <span className="font-normal">Ask</span></span>
         </Link>
         <button
           type="button"
